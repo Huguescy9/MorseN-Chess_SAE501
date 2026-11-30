@@ -1,0 +1,68 @@
+MorseN'Chess (SAE501) - Point d'avancement du 30/11/2026
+=========================================================
+
+EN BREF
+Le premier servo du bras est piloté par l'Arduino : le code est écrit, compilé,
+téléversé, et la carte répond aux commandes. Prochaine étape : alimenter et
+tester les 6 servos du bras.
+
+LE PROJET
+- Bras robotisé qui joue aux échecs à partir d'un coup tapé en morse.
+- Fête de la Science / JPO, IUT de La Réunion. Référents : M. Cominelli, M. Faucon.
+- Chaîne prévue : le visiteur tape son coup en morse sur la Raspberry Pi (écran 3,5"),
+  la Pi traduit (ex : E2 -> E4) et vérifie le coup, l'envoie à l'Arduino,
+  l'Arduino pilote les servos et le bras déplace la pièce avec son aimant.
+
+MATÉRIEL
+Disponible : Arduino Uno (COM5 sur le PC), Raspberry Pi 4 + écran 3,5",
+bras métallique à 6 servos, breadboard + fils Dupont, jeu d'échecs à têtes métalliques.
+Manquant :
+- Alimentation 5-6 V, au moins 5 A (idéal 10 A) -> INDISPENSABLE pour les servos
+- Bornier à vis (remplace la breadboard quand tout le bras bouge)
+- Bouton d'arrêt d'urgence (coupe le + des servos)
+- Condensateur 1000 µF 16 V
+
+CE QUI A ÉTÉ FAIT
+1. Code Arduino : SAE501/servo_test/servo_test.ino
+   - setup() : démarre la liaison série, met chaque servo à 90°, active la sortie PWM
+     (un servo toutes les 0,4 s pour éviter un pic de courant).
+   - loop() : lit les commandes du Moniteur série et bouge le servo demandé.
+   - PWM : une impulsion toutes les 20 ms (50 Hz) ; 500 µs = 0°, 2400 µs = 180°.
+   - Sécurité : 1° toutes les 15 ms (lent), angles limités entre 10° et 170°.
+2. Compilé et téléversé sur l'Arduino Uno (20 % de la mémoire).
+3. Testé avec 1 servo sur D9 : 90° -> 45° -> 135° -> 90°, puis balayage 10° -> 170° -> 90°.
+4. Code passé à 6 servos et téléversé. Pas encore testé sur le bras (pas d'alim externe).
+
+CÂBLAGE DES 6 SERVOS
+Fil signal (orange/blanc) -> broche Arduino :
+  Servo 1 -> ~3    Servo 2 -> ~5    Servo 3 -> ~6
+  Servo 4 -> ~9    Servo 5 -> ~10   Servo 6 -> ~11
+Fil rouge (+)   -> + de l'alimentation externe (ligne rouge de la breadboard)
+Fil marron (-)  -> - de l'alimentation externe (ligne bleue de la breadboard)
+GND de l'Arduino -> ligne bleue (-) : masse commune OBLIGATOIRE
+NE PAS brancher les servos sur le 5V de l'Arduino : ils tirent jusqu'à 2 A chacun,
+le port USB se coupe (c'est arrivé pendant le test).
+
+UTILISER LE PROGRAMME
+Arduino IDE -> Outils -> Port -> COM5, puis la loupe (Moniteur série),
+réglé sur 115200 bauds et "Nouvelle ligne". Commandes :
+  3 45   -> servo 3 à 45°
+  s 3    -> petit balayage du servo 3 (90° ± 30°)
+  r      -> tous les servos au repos (90°)
+  ?      -> affiche les angles actuels
+Fermer le Moniteur série avant de téléverser un nouveau code.
+
+POINTS DE VIGILANCE
+- Alimentation : sans alim externe, l'Arduino se déconnecte (COM5 disparaît).
+- Breadboard : supporte mal plus de 1-2 A ; OK pour tester servo par servo.
+- Au démarrage, les servos font un petit saut : laisser le bras dégagé.
+- 90° n'est peut-être pas une position sûre pour toutes les articulations : à vérifier.
+
+PROCHAINES ÉTAPES
+1. Trouver l'alimentation 5-6 V / 5 A minimum.
+2. Brancher les 6 servos selon le câblage ci-dessus.
+3. Tester chaque servo seul (s 0, s 1, ... s 5) pour savoir quelle articulation
+   correspond à quel numéro (base, épaule, coude, poignet, pince).
+4. Régler les limites d'angle et la position de repos de chaque articulation.
+5. Mesurer le bras (longueurs, hauteur) pour dimensionner le plateau.
+6. Ensuite : liaison Raspberry Pi -> Arduino, puis saisie morse.
