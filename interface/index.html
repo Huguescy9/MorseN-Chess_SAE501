@@ -250,7 +250,7 @@ input[type=range]:disabled::-webkit-slider-thumb{border-color:var(--dim);cursor:
         <p class="eyebrow">Vue 3D</p>
         <div class="v3d" id="vue3d">
           <p class="v3d-info"><b>Aperçu du bras</b> · glisser : tourner · Maj + glisser : déplacer · Ctrl + glisser ou molette : zoom</p>
-          <div class="v3d-outils"><button class="btn pri" id="btnDemo">▶ Démo des mouvements</button><button class="btn ghost" onclick="bras3d.vue()">Recentrer</button></div>
+          <div class="v3d-outils"><button class="btn pri" id="btnDemo">▶ Démo des mouvements</button><label class="btn ghost" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" onchange="bras3d.electronique(this.checked)"> Câblage</label><button class="btn ghost" onclick="bras3d.vue()">Recentrer</button></div>
           <div class="mode" id="mode"><i></i><span>Simulation : le bras n'est pas connecté</span></div>
           <div class="demo-etape" id="demoEtape"></div>
         </div>
@@ -338,9 +338,11 @@ input[type=range]:disabled::-webkit-slider-thumb{border-color:var(--dim);cursor:
 // Doit correspondre à servo_test.ino
 const PINS = [3, 5, 6, 9, 10, 11];
 const MIN = 10, MAX = 170, REPOS = 90;
+// Limites propres à chaque servo : doivent correspondre à ANGLE_MIN / ANGLE_MAX de servo_test.ino
+const MINS = [10, 10, 10, 10, 10, 10], MAXS = [170, 170, 170, 170, 170, 170];
 const BAUD = 115200;
 // Doit être égal à VERSION dans servo_test.ino : sinon, l'interface demande de re-téléverser
-const VERSION_ARDUINO = 2;
+const VERSION_ARDUINO = 3;
 let versionVue = false;
 
 let port, writer, reader, buffer = "";
@@ -381,8 +383,8 @@ PINS.forEach((pin, i) => {
       <circle cx="100" cy="100" r="7" fill="#ece7de"/><circle cx="100" cy="100" r="2.5" fill="#121316"/>
     </svg></div>
     <div class="val"><span></span><small>°</small></div>
-    <input type="range" class="ctl" min="${MIN}" max="${MAX}" aria-label="Angle du servo ${i + 1}">
-    <div class="lims"><span>${MIN}°</span><span>repos ${REPOS}°</span><span>${MAX}°</span></div>
+    <input type="range" class="ctl" min="${MINS[i]}" max="${MAXS[i]}" aria-label="Angle du servo ${i + 1}">
+    <div class="lims"><span>${MINS[i]}°</span><span>repos ${REPOS}°</span><span>${MAXS[i]}°</span></div>
     <div class="seg">
       <button class="ctl" data-a="-10">−10</button><button class="ctl" data-a="-1">−1</button>
       <button class="ctl" data-a="1">+1</button><button class="ctl" data-a="10">+10</button>
@@ -404,7 +406,7 @@ PINS.forEach((pin, i) => {
   const r = document.createElement("div");
   r.className = "mrow";
   r.innerHTML = `<span class="num">${i + 1}</span><span class="nm"></span><button class="ctl" data-a="-1">−</button>
-    <input type="range" class="ctl" min="${MIN}" max="${MAX}"><button class="ctl" data-a="1">+</button><span class="v"></span>`;
+    <input type="range" class="ctl" min="${MINS[i]}" max="${MAXS[i]}"><button class="ctl" data-a="1">+</button><span class="v"></span>`;
   const sl = r.querySelector("input");
   r.querySelector(".nm").textContent = noms[i];
   sl.oninput = () => afficher(i, +sl.value);
@@ -415,7 +417,7 @@ PINS.forEach((pin, i) => {
 });
 
 function pas(i, d) {
-  const a = Math.min(MAX, Math.max(MIN, angles[i] + d));
+  const a = Math.min(MAXS[i], Math.max(MINS[i], angles[i] + d));
   maj(i, a); envoyer(`${i + 1} ${a}`, i);
 }
 
@@ -484,7 +486,15 @@ function analyser(ligne) {
 }
 
 // ----- Liaison série (Web Serial) -----
+// Anti-collision : la vue 3D relève le servo 3 si la pince toucherait la table
+let corrige3 = null;
+if (window.bras3d) bras3d.onCorrection = (i, a) => { angles[i] = a; afficher(i, a); corrige3 = a; };
+
 async function envoyer(cmd, i = -1) {
+  if (corrige3 !== null && !cmd.startsWith("3 ")) {   // on relève le servo 3 AVANT le mouvement qui ferait plonger la pince
+    const a = corrige3; corrige3 = null;
+    await envoyer(`3 ${a}`, 2);
+  } else if (cmd.startsWith("3 ")) corrige3 = null;
   if (!writer) return simuler(cmd);
   log("> " + cmd, "tx");
   surbrillance(i);
@@ -508,7 +518,7 @@ function alerteVersion(txt) {
 // ----- Simulation (bras non connecté) -----
 function simuler(cmd) {
   const m = cmd.match(/^(\d) (\d+)$/);
-  if (m && m[1] >= 1 && m[1] <= 6) maj(m[1] - 1, Math.min(MAX, Math.max(MIN, +m[2])));
+  if (m && m[1] >= 1 && m[1] <= 6) maj(m[1] - 1, Math.min(MAXS[m[1] - 1], Math.max(MINS[m[1] - 1], +m[2])));
   else if (cmd === "r") PINS.forEach((_, i) => maj(i, REPOS));
 }
 
@@ -519,10 +529,10 @@ const DEMO = [
   ["Servo 1 : la base pivote à gauche", [140, 90, 90, 90, 90, 90]],
   ["Servo 1 : la base pivote à droite", [40, 90, 90, 90, 90, 90]],
   ["Servo 2 : l'épaule penche le bras en avant", [90, 125, 90, 90, 90, 90]],
-  ["Servo 3 : le coude redresse l'avant-bras", [90, 125, 120, 90, 90, 90]],
-  ["Servo 4 : le tube s'incline vers le bas", [90, 125, 120, 100, 90, 90]],
-  ["Servo 5 : le bout du tube tourne", [90, 125, 120, 100, 150, 90]],
-  ["Servo 6 : le poignet oriente l'aimant", [90, 125, 120, 100, 90, 60]],
+  ["Servo 3 : la biellette lève le tube (coude)", [90, 125, 120, 90, 90, 90]],
+  ["Servo 4 : le tube tourne sur lui-même", [90, 125, 120, 140, 90, 90]],
+  ["Servo 5 : le poignet bascule l'outil", [90, 125, 120, 100, 150, 90]],
+  ["Servo 6 : l'outil (aimant) tourne", [90, 125, 120, 100, 90, 60]],
   ["Exemple : l'aimant descend sur une pièce", [120, 125, 75, 100, 90, 150]],
   ["Retour au repos", [90, 90, 90, 90, 90, 90]],
 ];

@@ -28,13 +28,13 @@
 // ===== Version =====
 // À augmenter à chaque modification de ce fichier, ET dans index.html (VERSION_ARDUINO).
 // L'interface compare les deux à la connexion et prévient s'il faut re-téléverser.
-const int VERSION = 2;
+const int VERSION = 3;
 
 // ===== Réglages =====
 const int NB_SERVOS = 6;
 const int PIN_SERVO[NB_SERVOS]   = {3, 5, 6, 9, 10, 11};
 const int ANGLE_MIN[NB_SERVOS]   = {10, 10, 10, 10, 10, 10};    // à resserrer une fois le bras observé
-const int ANGLE_MAX[NB_SERVOS]   = {170, 170, 170, 170, 170, 170};
+const int ANGLE_MAX[NB_SERVOS]   = {170, 170, 170, 170, 170, 170};    // servo 2 : tremble entre 130 et 150° (poids du bras) -> mouvements à adapter
 const int ANGLE_REPOS[NB_SERVOS] = {90, 90, 90, 90, 90, 90};    // à régler : pose sûre du bras
 
 // Sortie PWM : période 20 ms (50 Hz), gérée par la bibliothèque Servo.
@@ -42,7 +42,9 @@ const int ANGLE_REPOS[NB_SERVOS] = {90, 90, 90, 90, 90, 90};    // à régler : 
 const int PULSE_MIN = 500;
 const int PULSE_MAX = 2400;
 
-const int DELAI_PAS_MS   = 15;   // 1° toutes les 15 ms : mouvement lent (sécurité du public)
+// Vitesse : 1° toutes les N ms. Servos 2 et 3 (épaule, biellette) plus lents : ils portent
+// tout le bras et tremblent sur les grands mouvements rapides.
+const int DELAI_PAS_MS[NB_SERVOS] = {15, 30, 30, 15, 15, 15};
 const int AMPLITUDE_TEST = 30;   // balayage = repos ± 30°, pour ne pas taper la table
 const int DELAI_ATTACH   = 400;  // les servos s'activent l'un après l'autre (évite le pic de courant)
 
@@ -83,7 +85,7 @@ bool allerA(int i, int cible) {
     if (urgenceDemandee()) return false;
     angleActuel[i] += pas;
     servo[i].write(angleActuel[i]);
-    delay(DELAI_PAS_MS);
+    delay(DELAI_PAS_MS[i]);
   }
   Serial.print("Servo "); Serial.print(i + 1);
   Serial.print(" -> "); Serial.print(cible); Serial.println(" deg");
