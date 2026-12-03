@@ -108,7 +108,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5px;
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:19px;height:19px;border-radius:50%;background:var(--txt);border:4px solid var(--acc);box-shadow:0 2px 8px #000a;cursor:grab}
 input[type=range]:disabled::-webkit-slider-thumb{border-color:var(--dim);cursor:not-allowed}
 .lims{display:flex;justify-content:space-between;font:500 11px var(--mono);color:var(--dim)}
-.seg{display:grid;grid-template-columns:repeat(4,1fr) 1.15fr;margin-top:12px;border:1px solid var(--line2);border-radius:11px;overflow:hidden}
+.seg{display:grid;grid-template-columns:1fr 1fr 1.15fr;margin-top:12px;border:1px solid var(--line2);border-radius:11px;overflow:hidden}
 .seg button{background:var(--s2);border:none;border-right:1px solid var(--line2);padding:6px 0;font:600 12.5px var(--mono)}
 .seg button:last-child{border-right:none;color:var(--acc)}
 .seg button:hover:not(:disabled){background:var(--s3)}
@@ -200,6 +200,57 @@ input[type=range]:disabled::-webkit-slider-thumb{border-color:var(--dim);cursor:
 #frm input{flex:1;min-width:0;font:500 13px var(--mono);background:var(--bg);color:var(--txt);border:1px solid var(--line2);border-radius:10px;padding:9px 12px}
 #frm input:focus{outline:none;border-color:var(--acc)}
 
+
+/* ===== Curseur encadré par −10 / +10 ===== */
+.barre{display:grid;grid-template-columns:44px 1fr 44px;gap:8px;align-items:center}
+.barre input[type=range]{margin:10px 0}
+.barre button{height:30px;border-radius:9px;background:var(--s3);border:1px solid var(--line2);font:600 12px var(--mono);padding:0}
+.barre button:hover:not(:disabled){background:#23272d;border-color:#4a4f58}
+
+/* ===== Mise en page « Immersif » : 3D plein écran, commandes en panneaux translucides ===== */
+@media (min-width:761px){
+  .immersif{--verre:rgba(18,19,23,.74);--bord-verre:rgba(255,255,255,.08)}
+  .immersif .side,.immersif .top,.immersif #panneauServos,.immersif .v3d-outils,.immersif .mode{background:var(--verre);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--bord-verre);border-radius:18px}
+  /* barre du haut : logo, navigation, connexion */
+  .immersif .side{inset:16px 16px auto 16px;width:auto;height:64px;flex-direction:row;align-items:center;gap:18px;padding:0 14px;z-index:10}
+  .immersif .brand{padding:0}.immersif .brand small{display:none}
+  .immersif .logo{width:36px;height:36px;font-size:21px;border-radius:10px}
+  .immersif .nav{flex-direction:row;background:#0e0f12;border-radius:12px;padding:3px}
+  .immersif .nav button{padding:7px 14px;border-radius:9px}
+  .immersif .nav button svg{width:16px;height:16px}
+  .immersif .nav button.on{background:var(--acc);color:var(--ink)}
+  .immersif .conn{margin:0 0 0 auto;background:none;border:0;padding:0;display:flex;align-items:center;gap:14px}
+  .immersif .conn p{margin:0}
+  .immersif .conn .btn{width:auto;padding:8px 18px}
+  /* zone principale en plein écran */
+  .immersif .app{inset:0}
+  .immersif main{padding:96px 16px calc(var(--con) + 16px)}
+  .immersif #vueServos{display:block;max-width:none}
+  .immersif #vueServos .eyebrow{display:none}
+  .immersif .col3d{position:fixed;inset:0;z-index:0}
+  .immersif .v3d{height:100vh;min-height:0;border:0;border-radius:0}
+  .immersif .v3d-info{top:96px;left:24px}
+  .immersif .v3d-outils{top:auto;bottom:calc(var(--con) + 86px);left:16px;right:auto;padding:8px;gap:6px}
+  .immersif .mode{left:auto;right:392px;bottom:calc(var(--con) + 16px);border-radius:99px}
+  /* panneau des articulations à droite */
+  .immersif #panneauServos{position:fixed;top:96px;right:16px;bottom:calc(var(--con) + 16px);width:360px;overflow:auto;padding:10px 16px;z-index:4}
+  .immersif #panneauServos .grid{grid-template-columns:1fr;gap:0}
+  .immersif #panneauServos .card{background:none;border:0;border-bottom:1px solid var(--bord-verre);border-radius:0;padding:12px 2px;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px}
+  .immersif #panneauServos .card:last-child{border-bottom:0}
+  .immersif #panneauServos .card.actif{box-shadow:inset 3px 0 0 var(--acc);padding-left:10px}
+  .immersif #panneauServos .gauge,.immersif #panneauServos .lims{display:none}
+  .immersif #panneauServos .val{grid-column:2;grid-row:1;font-size:20px;margin:0;color:var(--acc)}
+  .immersif #panneauServos .card-top{grid-column:1;grid-row:1}
+  .immersif #panneauServos .barre,.immersif #panneauServos .seg{grid-column:1 / -1}
+  .immersif #panneauServos .seg{margin-top:2px}
+  .immersif #panneauServos .seg button{padding:4px 0;font-size:11.5px}
+  /* barre d'actions en bas à gauche (repos, lire, arrêt) */
+  .immersif .top{position:fixed;left:16px;bottom:calc(var(--con) + 16px);padding:8px 10px;gap:8px;border-bottom:1px solid var(--bord-verre);z-index:4}
+  .immersif .top .titre{display:none}
+  /* vue Échecs : sous la barre du haut */
+  .immersif #vueEchecs{position:relative;z-index:1;margin-bottom:70px}
+}
+
 /* ===== Petits écrans ===== */
 @media (max-width:1100px){#vueEchecs{grid-template-columns:1fr}.board-wrap{position:static;max-width:620px}}
 @media (max-width:760px){
@@ -217,7 +268,7 @@ input[type=range]:disabled::-webkit-slider-thumb{border-color:var(--dim);cursor:
 }
 </style>
 </head>
-<body>
+<body class="immersif">
 
 <aside class="side">
   <div class="brand"><div class="logo">♞</div><div><b>MorseN'Chess</b><small>SAE501 · bras robotisé</small></div></div>
@@ -228,7 +279,7 @@ input[type=range]:disabled::-webkit-slider-thumb{border-color:var(--dim);cursor:
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span>Échecs</span></button>
   </nav>
   <div class="conn">
-    <div class="conn-st"><span id="dot" class="dot"></span><span id="etat">Déconnecté</span></div>
+    <div class="conn-st"><span id="dot" class="dot"></span><span id="etat">Arduino déconnecté</span></div>
     <p id="connInfo">Arduino Uno · 115200 bauds</p>
     <button id="btnCo" class="btn pri full">Connecter</button>
   </div>
@@ -255,7 +306,7 @@ input[type=range]:disabled::-webkit-slider-thumb{border-color:var(--dim);cursor:
           <div class="demo-etape" id="demoEtape"></div>
         </div>
       </div>
-      <div>
+      <div id="panneauServos">
         <p class="eyebrow">Articulations</p>
         <div class="grid" id="grid"></div>
       </div>
@@ -383,11 +434,10 @@ PINS.forEach((pin, i) => {
       <circle cx="100" cy="100" r="7" fill="#ece7de"/><circle cx="100" cy="100" r="2.5" fill="#121316"/>
     </svg></div>
     <div class="val"><span></span><small>°</small></div>
-    <input type="range" class="ctl" min="${MINS[i]}" max="${MAXS[i]}" aria-label="Angle du servo ${i + 1}">
+    <div class="barre"><button class="ctl" data-a="-10">−10</button><input type="range" class="ctl" min="${MINS[i]}" max="${MAXS[i]}" aria-label="Angle du servo ${i + 1}"><button class="ctl" data-a="10">+10</button></div>
     <div class="lims"><span>${MINS[i]}°</span><span>repos ${REPOS}°</span><span>${MAXS[i]}°</span></div>
     <div class="seg">
-      <button class="ctl" data-a="-10">−10</button><button class="ctl" data-a="-1">−1</button>
-      <button class="ctl" data-a="1">+1</button><button class="ctl" data-a="10">+10</button>
+      <button class="ctl" data-a="-1">−1</button><button class="ctl" data-a="1">+1</button>
       <button class="ctl" data-r>${REPOS}°</button>
     </div>`;
   const nom = c.querySelector(".card-top input"), sl = c.querySelector("input[type=range]");
@@ -585,7 +635,7 @@ async function connecter() {
   } catch (e) { log("Connexion annulée : " + e.message, "err"); port = null; return; }
   writer = port.writable.getWriter();
   reader = port.readable.getReader();
-  $("dot").classList.add("on"); $("etat").textContent = "Connecté";
+  $("dot").classList.add("on"); $("etat").textContent = "Arduino connecté";
   $("btnCo").textContent = "Déconnecter"; $("btnCo").classList.remove("pri");
   log("Port ouvert : la carte redémarre, les servos s'activent un par un (≈ 3 s)…", "info");
   occupe("Démarrage de la carte");
@@ -599,7 +649,7 @@ async function deconnecter() {
   try { await reader.cancel(); reader.releaseLock(); writer.releaseLock(); await port.close(); } catch {}
   port = writer = reader = null;
   activer(false);
-  $("dot").classList.remove("on"); $("etat").textContent = "Déconnecté";
+  $("dot").classList.remove("on"); $("etat").textContent = "Arduino déconnecté";
   $("btnCo").textContent = "Connecter"; $("btnCo").classList.add("pri");
   occupe("");
   log("Port fermé.", "info");
