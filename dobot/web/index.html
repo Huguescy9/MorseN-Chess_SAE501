@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MorseN'Chess · Dobot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0c0e;--s1:#121316;--s2:#17191d;--s3:#1d2025;--line:#24272d;--line2:#30343b;
+  --txt:#ece7de;--mut:#9b958a;--dim:#5f5b54;
+  --acc:#d9a54a;--accbg:#d9a54a17;--ink:#1b1306;--ok:#7fcf9a;--err:#ff5b4f;--blue:#4aa3ff;
+  --r:16px;--side:240px;--con:46px;
+  --sans:"Manrope","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:500 14.5px/1.5 var(--sans);color:var(--txt);background:var(--bg);overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.35;cursor:not-allowed}
+
+/* Barre latérale */
+.side{position:fixed;inset:0 auto 0 0;width:var(--side);background:var(--s1);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:22px 16px}
+.brand{display:flex;align-items:center;gap:12px;padding:0 6px 26px}
+.logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--acc);color:var(--ink);font-size:25px;box-shadow:0 8px 24px #d9a54a30}
+.brand b{display:block;font-size:16px;font-weight:800}
+.brand small{color:var(--dim);font-size:12px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{display:flex;align-items:center;gap:12px;background:none;border:none;padding:11px 12px;border-radius:11px;color:var(--mut);font-weight:600;text-align:left}
+.nav button svg{width:19px;height:19px;flex:none}
+.nav button:hover{background:var(--s2);color:var(--txt)}
+.nav button.on{background:var(--accbg);color:var(--acc)}
+.conn{margin-top:auto;background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.conn-st{display:flex;align-items:center;gap:9px;font-weight:700;font-size:13.5px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--err);box-shadow:0 0 0 4px #ff5b4f1f;flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 0 4px #7fcf9a22,0 0 12px var(--ok)}
+.dot.sim{background:var(--blue);box-shadow:0 0 0 4px #4aa3ff22}
+select,.inp{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:8px 10px}
+select:focus,.inp:focus{outline:none;border-color:var(--acc)}
+
+/* Boutons */
+.btn{padding:9px 15px;border-radius:11px;background:var(--s3);border:1px solid var(--line2);font-weight:600;transition:background .15s,border-color .15s}
+.btn:hover:not(:disabled){border-color:#4a4f58;background:#23272d}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:700}
+.btn.pri:hover:not(:disabled){background:#e6b45b}
+.btn.ghost{background:none;border-color:transparent;color:var(--mut)}
+.btn.ghost:hover:not(:disabled){color:var(--txt);background:var(--s2)}
+.btn.sm{padding:5px 10px;font-size:12.5px;border-radius:9px}
+
+/* Zone principale */
+.app{position:fixed;inset:0 0 0 var(--side);display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:12px;padding:18px 30px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.4px}
+.top .sub{color:var(--dim);font-size:13px;margin:0}
+.titre{margin-right:auto}
+.busy{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--acc);font-weight:600}
+.busy:empty{display:none}
+.busy.alerte{color:#ffd9d6;background:#ff5b4f1c;border:1px solid #ff5b4f55;padding:7px 12px;border-radius:10px}
+.spin{width:13px;height:13px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:r .7s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+#btnStop{display:flex;align-items:center;gap:10px;padding:10px 18px 10px 12px;border-radius:12px;border:none;background:var(--err);color:#fff;font-weight:800;letter-spacing:.5px;box-shadow:0 0 0 3px #ff5b4f33,0 8px 22px #ff5b4f40}
+#btnStop:active:not(:disabled){transform:scale(.96)}
+#btnStop i{width:22px;height:22px;border-radius:6px;background:#fff;display:grid;place-items:center}
+#btnStop i::after{content:"";width:9px;height:9px;background:var(--err);border-radius:2px}
+#btnStop kbd{font:600 11px var(--mono);background:#0003;padding:2px 6px;border-radius:5px}
+#btnStop:disabled{background:#3a2524;box-shadow:none;color:#a88}
+main{flex:1;overflow:auto;padding:26px 30px calc(var(--con) + 30px)}
+.vue[hidden]{display:none!important}
+.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim);margin:0 0 12px}
+.panel{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.help{font-size:12.5px;color:var(--dim);margin:12px 0 0}
+.help b{color:var(--mut)}
+
+/* Pilotage */
+#vuePilotage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;max-width:1400px}
+.pose{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.pose div{background:var(--s2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pose span{display:block;font:700 11px var(--mono);color:var(--dim)}
+.pose b{font:800 24px/1.2 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.pose small{font-size:12px;color:var(--dim);margin-left:2px}
+.pas{display:flex;gap:6px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.pas span{font-size:13px;color:var(--mut);margin-right:4px}
+.chip{padding:5px 12px;border-radius:99px;background:var(--s2);border:1px solid var(--line2);font:600 12.5px var(--mono)}
+.chip.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
+.jog{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+.pad{display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,56px);gap:6px}
+.pad button,.zcol button{border-radius:12px;background:var(--s2);border:1px solid var(--line2);font:700 13px var(--mono);display:grid;place-items:center;line-height:1.1}
+.pad button:hover:not(:disabled),.zcol button:hover:not(:disabled){border-color:var(--acc);background:var(--s3)}
+.pad button small,.zcol button small{display:block;font-size:10px;color:var(--dim);font-weight:600}
+.pad .c{background:none;border:1px dashed var(--line2);color:var(--dim);font-size:11px;cursor:default}
+.zcol{display:grid;grid-template-rows:repeat(3,56px);gap:6px;width:64px}
+.zcol .lab{display:grid;place-items:center;font:700 12px var(--mono);color:var(--dim)}
+.outil{flex:1;min-width:160px;display:flex;flex-direction:column;gap:8px}
+.outil .btn{height:56px;font-size:15px}
+.outil .btn.actif{background:var(--ok);border-color:var(--ok);color:#0c1a10}
+.aller{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:8px;align-items:end}
+.aller label{font:700 11px var(--mono);color:var(--dim)}
+.aller .inp{font-family:var(--mono);padding:7px 9px}
+.carte svg{width:100%;display:block;max-height:440px}
+.calib{display:flex;flex-direction:column;gap:2px}
+.crow{display:grid;grid-template-columns:22px 1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.crow:last-child{border-bottom:none}
+.crow .ck{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2)}
+.crow .ck.ok{background:var(--ok);border-color:var(--ok)}
+.crow b{font-size:14px}
+.crow small{display:block;font:500 12px var(--mono);color:var(--dim)}
+.regl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.regl label{font-size:12.5px;color:var(--mut);display:flex;flex-direction:column;gap:6px}
+input[type=range]{accent-color:var(--acc);width:100%}
+
+/* Échecs */
+#vueEchecs{display:grid;grid-template-columns:minmax(0,600px) minmax(320px,1fr);gap:26px;max-width:1300px}
+.board-wrap{align-self:start;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:16px;position:sticky;top:0}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1;border-radius:10px;overflow:hidden;box-shadow:0 18px 50px #0009;user-select:none}
+.sq{position:relative;display:grid;place-items:center;cursor:pointer}
+.sq.l{background:#ead9b9}.sq.d{background:#a27449}
+.sq .co{position:absolute;font:700 10.5px var(--sans);opacity:.8}
+.sq .rk{top:3px;left:5px}.sq .fi{bottom:2px;right:5px}
+.sq.l .co{color:#a27449}.sq.d .co{color:#ead9b9}
+.sq.der::before{content:"";position:absolute;inset:0;background:#e8b8494d}
+.sq.sel::before{content:"";position:absolute;inset:0;background:#e8b84985}
+.sq.echec::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,#ff3b2fdd 0,#ff3b2f66 42%,transparent 72%)}
+.sq.cible::after{content:"";position:absolute;width:27%;height:27%;border-radius:50%;background:#1b130640}
+.sq.cible.prise::after{width:88%;height:88%;background:none;border:5px solid #1b130640}
+.sq.horsportee{box-shadow:inset 0 0 0 3px #ff5b4fcc}
+.test .sq:hover{box-shadow:inset 0 0 0 4px var(--blue)}
+.pc{position:relative;display:grid;font-size:clamp(28px,5.3vw,54px);line-height:1;pointer-events:none;z-index:1;filter:drop-shadow(0 3px 2px #0006)}
+.pc i{grid-area:1/1;font-style:normal}
+.pc.w .f{color:#fbf6ec}.pc.w .o{color:#1d1813}
+.pc.b .f{color:#221d18}.pc.b .o{color:#0d0a07}
+.board-foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px;flex-wrap:wrap}
+.trait{display:flex;align-items:center;gap:10px;font-weight:700}
+.pion{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2)}
+.pion.w{background:#fbf6ec}.pion.b{background:#221d18}
+.statut{color:var(--err);font-weight:800}
+.coup{font:800 46px/1 var(--sans);letter-spacing:-1px;display:flex;align-items:center;gap:14px}
+.coup .fl{color:var(--acc);font-weight:500}
+.coup .vide{font-size:15px;font-weight:600;color:var(--dim);letter-spacing:0}
+.morse{display:flex;flex-wrap:wrap;gap:18px 22px;margin-top:18px;align-items:flex-end}
+.mc{display:flex;flex-direction:column;align-items:center;gap:7px}
+.mc .sig{display:flex;gap:5px;align-items:center;height:10px}
+.mc .sig b{display:block;height:8px;border-radius:4px;background:var(--acc)}
+.mc .sig b.p{width:8px}.mc .sig b.t{width:24px}
+.mc span{font:600 11.5px var(--mono);color:var(--dim)}
+.msep{width:1px;align-self:stretch;background:var(--line2)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+.chk{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--mut);margin-top:14px;cursor:pointer}
+.chk input{accent-color:var(--acc);width:16px;height:16px}
+.steps{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto}
+.steps li{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--dim);padding:4px 0}
+.steps li::before{content:"";width:9px;height:9px;border-radius:50%;border:2px solid var(--line2);flex:none}
+.steps li.go{color:var(--acc);font-weight:700}.steps li.go::before{border-color:var(--acc);background:var(--acc);box-shadow:0 0 0 4px #d9a54a2a}
+.steps li.ok{color:var(--mut)}.steps li.ok::before{border-color:var(--ok);background:var(--ok)}
+.steps li.ko{color:var(--err)}.steps li.ko::before{border-color:var(--err);background:var(--err)}
+.histo{display:grid;grid-template-columns:30px 1fr 1fr;gap:3px 10px;max-height:170px;overflow:auto;font:500 13px var(--mono)}
+.histo .n{color:var(--dim)}
+.vide{color:var(--dim);font-size:13.5px}
+
+/* Console */
+.console{position:absolute;left:0;right:0;bottom:0;height:var(--con);background:#0e0f11f2;backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;flex-direction:column;transition:height .25s;z-index:5}
+.console.open{height:min(300px,45vh)}
+.con-head{display:flex;align-items:center;gap:12px;height:var(--con);padding:0 20px 0 30px;flex:none;cursor:pointer}
+.con-head h2{margin:0;font-size:12px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--mut)}
+.con-last{flex:1;min-width:0;font:500 12.5px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.console.open .con-last{visibility:hidden}
+.chev{transition:transform .25s;color:var(--mut)}
+.console.open .chev{transform:rotate(180deg)}
+#log{flex:1;overflow:auto;padding:4px 30px 10px;font:500 12.5px/1.7 var(--mono)}
+#log .t{color:var(--dim);margin-right:10px}
+.err{color:var(--err)}.info{color:#8fb8ff}
+
+@media (max-width:1150px){#vuePilotage,#vueEchecs{grid-template-columns:1fr}.board-wrap{position:static;max-width:620px}}
+@media (max-width:760px){
+  :root{--side:0px}
+  body{overflow:auto}
+  .side{position:static;width:auto;padding:12px 16px;border-right:none;border-bottom:1px solid var(--line)}
+  .brand{padding-bottom:10px}.nav{flex-direction:row}
+  .app{position:static;min-height:100vh}
+  .top{padding:14px 16px} main{padding:16px 16px 90px;overflow:visible}
+  .console{position:fixed}
+  .pose{grid-template-columns:repeat(2,1fr)}
+  .aller{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+
+<aside class="side">
+  <div class="brand"><div class="logo">♞</div><div><b>MorseN'Chess</b><small>SAE501 · Dobot Magician</small></div></div>
+  <nav class="nav">
+    <button class="on" data-vue="vuePilotage" data-t="Pilotage du Dobot" data-s="Déplacer le bras, régler l'outil et calibrer l'échiquier">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="3"/></svg><span>Pilotage</span></button>
+    <button data-vue="vueEchecs" data-t="Partie d'échecs" data-s="Jouer un coup, le voir en morse et le faire exécuter par le Dobot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span>Échecs</span></button>
+  </nav>
+  <div class="conn">
+    <div class="conn-st"><span id="dot" class="dot"></span><span id="etat">Déconnecté</span></div>
+    <select id="ports" aria-label="Port du Dobot"><option value="simulation">Simulation (sans Dobot)</option></select>
+    <button id="btnCo" class="btn pri">Connecter</button>
+  </div>
+</aside>
+
+<div class="app">
+  <header class="top">
+    <div class="titre"><h1 id="titre">Pilotage du Dobot</h1><p class="sub" id="sousTitre">Déplacer le bras, régler l'outil et calibrer l'échiquier</p></div>
+    <div class="busy" id="busy"></div>
+    <button id="btnOrigine" class="btn ctl" disabled title="Le Dobot se recale (~20 s) : à faire après chaque mise sous tension">Origine (Home)</button>
+    <button id="btnStop" disabled title="Arrêt d'urgence"><i></i>ARRÊT <kbd>Échap</kbd></button>
+  </header>
+
+  <main>
+    <!-- ===== Pilotage ===== -->
+    <section id="vuePilotage" class="vue">
+      <div class="col">
+        <div class="panel">
+          <p class="eyebrow">Position de l'outil</p>
+          <div class="pose">
+            <div><span>X · avant</span><b id="px">—</b><small>mm</small></div>
+            <div><span>Y · gauche</span><b id="py">—</b><small>mm</small></div>
+            <div><span>Z · hauteur</span><b id="pz">—</b><small>mm</small></div>
+            <div><span>R · rotation</span><b id="pr">—</b><small>°</small></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <p class="eyebrow">Déplacer</p>
+          <div class="pas"><span>Pas :</span>
+            <button class="chip" data-pas="1">1 mm</button><button class="chip on" data-pas="5">5 mm</button>
+            <button class="chip" data-pas="10">10 mm</button><button class="chip" data-pas="20">20 mm</button>
+          </div>
+          <div class="jog">
+            <div class="pad">
+              <span></span><button class="ctl" data-j="x,1">▲<small>+X</small></button><span></span>
+              <button class="ctl" data-j="y,1">◀<small>+Y</small></button><span class="c" style="display:grid;place-items:center;border-radius:12px">XY</span><button class="ctl" data-j="y,-1">▶<small>−Y</small></button>
+              <span></span><button class="ctl" data-j="x,-1">▼<small>−X</small></button><span></span>
+            </div>
+            <div class="zcol">
+              <button class="ctl" data-j="z,1">▲<small>+Z</small></button><span class="lab">Z</span><button class="ctl" data-j="z,-1">▼<small>−Z</small></button>
+            </div>
+            <div class="zcol">
+              <button class="ctl" data-j="r,1">⟲<small>+R</small></button><span class="lab">R</span><button class="ctl" data-j="r,-1">⟳<small>−R</small></button>
+            </div>
+            <div class="outil">
+              <button class="btn ctl" id="btnOutil">Pince : ouverte</button>
+              <p class="help" style="margin:0">Clavier : <b>flèches</b> = X/Y, <b>Page ↑/↓</b> = Z, <b>V</b> = outil.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <p class="eyebrow">Aller à une position</p>
+          <div class="aller">
+            <label>X<input class="inp" id="ax" type="number" value="200"></label>
+            <label>Y<input class="inp" id="ay" type="number" value="0"></label>
+            <label>Z<input class="inp" id="az" type="number" value="50"></label>
+            <label>R<input class="inp" id="ar" type="number" value="0"></label>
+            <button class="btn ctl" id="btnAller">Aller</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="panel carte">
+          <p class="eyebrow">Vue de dessus</p>
+          <svg id="carte" viewBox="0 0 440 270"></svg>
+          <p class="help">Zone grise = portée du Dobot. Cases <b style="color:var(--err)">rouges</b> = hors de portée avec le calibrage actuel.</p>
+        </div>
+
+        <div class="panel">
+          <p class="eyebrow">Calibrage de l'échiquier</p>
+          <div class="calib" id="calib"></div>
+          <div class="regl">
+            <label>Outil
+              <select id="selOutil" class="ctl"><option value="pince">Pince</option><option value="ventouse">Ventouse</option></select></label>
+            <label>Vitesse : <span id="vitVal">40 %</span>
+              <input type="range" id="vitesse" class="ctl" min="10" max="100" step="5" value="40"></label>
+          </div>
+          <p class="help">Amène l'outil <b>au centre</b> de chaque case de référence, puis « Enregistrer ».
+            <b>Hauteur de prise</b> : pince ouverte, ses doigts entourent la tête d'une pièce (ventouse : elle touche le dessus). <b>Hauteur sûre</b> : au-dessus de toutes les pièces.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Échecs ===== -->
+    <section id="vueEchecs" class="vue" hidden>
+      <div class="board-wrap">
+        <div class="board" id="plateau"></div>
+        <div class="board-foot">
+          <div class="trait" id="trait"></div>
+          <div style="display:flex;gap:6px">
+            <button class="btn ghost" id="btnAnnul">↶ Annuler</button>
+            <button class="btn ghost" id="btnNouv">Nouvelle partie</button>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="panel">
+          <p class="eyebrow">Dernier coup</p>
+          <div class="coup" id="coup"></div>
+          <div class="morse" id="morse"></div>
+          <div class="actions"><button class="btn pri" id="btnBras">Jouer ce coup avec le Dobot</button></div>
+          <label class="chk"><input type="checkbox" id="auto"> Le Dobot joue automatiquement chaque coup</label>
+          <label class="chk"><input type="checkbox" id="modeTest"> Mode test : cliquer une case y envoie le bras (hauteur sûre)</label>
+          <ol class="steps" id="etapes"></ol>
+        </div>
+        <div class="panel">
+          <p class="eyebrow">Historique</p>
+          <div class="histo" id="histo"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="console" id="console">
+    <div class="con-head" id="conHead">
+      <h2>Journal</h2><span class="con-last" id="conLast">—</span>
+      <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 15l6-6 6 6"/></svg>
+    </div>
+    <div id="log"></div>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let etat = null, pasMm = 5, outilActif = false, dernierJournal = 0;
+
+// ---------- Appels au serveur ----------
+async function api(chemin, donnees) {
+  try {
+    const rep = await fetch("/api/" + chemin, donnees === undefined ? {} :
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(donnees) });
+    const json = await rep.json();
+    if (!rep.ok) throw new Error(json.erreur || rep.statusText);
+    return json;
+  } catch (e) {
+    logLocal(e.message.includes("fetch") ? "Serveur injoignable : lance serveur.py" : e.message, "err");
+    throw e;
+  }
+}
+
+function logLocal(msg, niv = "", heure) {
+  const d = document.createElement("div");
+  d.className = niv;
+  d.innerHTML = `<span class="t">${heure || new Date().toLocaleTimeString("fr-FR")}</span>`;
+  d.append(msg);
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
+  $("conLast").textContent = msg; $("conLast").className = "con-last " + niv;
+}
+
+// ---------- Rafraîchissement ----------
+async function rafraichir() {
+  try { etat = await fetch("/api/etat").then(r => r.json()); }
+  catch { etat = null; }
+  afficher();
+}
+setInterval(rafraichir, 350);
+
+function afficher() {
+  const co = !!(etat && etat.connecte), occupe = !!(etat?.tache && !etat.tache.fini);
+  $("dot").className = "dot" + (co ? (etat.simulation ? " sim" : " on") : "");
+  $("etat").textContent = !etat ? "Serveur arrêté" : co ? (etat.simulation ? "Simulation" : "Connecté · " + etat.port) : "Déconnecté";
+  $("btnCo").textContent = co ? "Déconnecter" : "Connecter";
+  $("btnCo").classList.toggle("pri", !co);
+  $("ports").disabled = co;
+  $("btnStop").disabled = !co;
+  document.querySelectorAll(".ctl").forEach(e => e.disabled = !co || (occupe && e.tagName === "BUTTON"));
+
+  if (etat?.calib) afficherCalib(etat.calib);
+  document.querySelectorAll(".ctl").forEach(e => e.disabled = !co || (occupe && e.tagName === "BUTTON"));
+
+  const p = etat?.pose;
+  for (const c of "xyzr") $("p" + c).textContent = p ? p[c].toFixed(1) : "—";
+
+  // tâche en cours
+  const t = etat?.tache;
+  const b = $("busy");
+  if (t && !t.fini) { b.className = "busy"; b.innerHTML = `<span class="spin"></span>${t.libelle} · ${t.etape + 1}/${t.etapes.length}`; }
+  else if (t && t.erreur) { b.className = "busy alerte"; b.textContent = t.libelle + " : " + t.erreur; }
+  else { b.className = "busy"; b.textContent = ""; }
+
+  // journal du serveur : on n'ajoute que les nouveaux messages (remise à zéro si le serveur a redémarré)
+  const jr = etat?.journal || [];
+  if (jr.length && jr[jr.length - 1].id < dernierJournal) dernierJournal = 0;
+  for (const e of jr) if (e.id > dernierJournal) {
+    logLocal(e.msg, e.niv === "err" ? "err" : "info", e.t);
+    dernierJournal = e.id;
+  }
+
+  if (etat?.calib) dessinerCarte(etat.calib, p);
+  window.majEchecs?.();
+}
+
+// ---------- Déplacements ----------
+document.querySelectorAll("[data-pas]").forEach(b => b.onclick = () => {
+  pasMm = +b.dataset.pas;
+  document.querySelectorAll("[data-pas]").forEach(x => x.classList.toggle("on", x === b));
+});
+function jog(axe, signe) {
+  if (!etat?.connecte || (etat.tache && !etat.tache.fini)) return;
+  const pas = axe === "r" ? pasMm * 2 : pasMm;
+  api("pas", { ["d" + axe]: signe * pas }).catch(() => {});
+}
+document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => { const [a, s] = b.dataset.j.split(","); jog(a, +s); });
+
+$("btnOutil").onclick = () => {
+  outilActif = !outilActif;
+  api("outil", { actif: outilActif }).catch(() => { outilActif = !outilActif; });
+  majOutil();
+};
+function majOutil() {
+  const nom = etat?.calib?.outil === "ventouse" ? "Ventouse" : "Pince";
+  const txt = nom === "Pince" ? (outilActif ? "fermée" : "ouverte") : (outilActif ? "aspire" : "arrêt");
+  $("btnOutil").textContent = `${nom} : ${txt}`;
+  $("btnOutil").classList.toggle("actif", outilActif);
+}
+$("btnAller").onclick = () => api("aller", { x: +$("ax").value, y: +$("ay").value, z: +$("az").value, r: +$("ar").value }).catch(() => {});
+$("btnOrigine").onclick = () => api("origine", {}).catch(() => {});
+$("btnStop").onclick = () => api("stop", {}).catch(() => {});
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") { if (e.key === "Escape") api("stop", {}).catch(() => {}); return; }
+  if (e.key === "Escape" || e.key === " ") { e.preventDefault(); api("stop", {}).catch(() => {}); return; }
+  if ($("vuePilotage").hidden) return;
+  const t = { ArrowUp: ["x", 1], ArrowDown: ["x", -1], ArrowLeft: ["y", 1], ArrowRight: ["y", -1], PageUp: ["z", 1], PageDown: ["z", -1] }[e.key];
+  if (t) { e.preventDefault(); jog(...t); }
+  if (e.key === "v" || e.key === "V") $("btnOutil").click();
+});
+
+// ---------- Connexion ----------
+async function chargerPorts() {
+  try {
+    const { ports } = await fetch("/api/ports").then(r => r.json());
+    $("ports").innerHTML = '<option value="simulation">Simulation (sans Dobot)</option>' +
+      ports.map(p => `<option value="${p.port}">${p.port} · ${p.nom}</option>`).join("");
+    const dob = ports.find(p => /CP210|CH340|USB|Silicon/i.test(p.nom));
+    if (dob) $("ports").value = dob.port;
+  } catch {}
+}
+$("ports").onfocus = chargerPorts;
+$("btnCo").onclick = async () => {
+  try {
+    if (etat?.connecte) await api("deconnecter", {});
+    else { logLocal("Connexion en cours…", "info"); await api("connecter", { port: $("ports").value }); }
+  } catch {}
+  rafraichir();
+};
+
+// ---------- Calibrage ----------
+const REFS = [
+  ["A1", "Case A1", "case"], ["H1", "Case H1", "case"], ["A8", "Case A8", "case"],
+  ["defausse", "Défausse", "xy"], ["z_prise", "Hauteur de prise", "z"], ["z_haut", "Hauteur sûre", "z"],
+];
+let calibSig = "";
+function afficherCalib(c) {
+  const sig = JSON.stringify(c);
+  if (sig === calibSig) return;
+  calibSig = sig;
+  $("calib").innerHTML = REFS.map(([k, nom, type]) => {
+    const v = c[k];
+    const val = type === "z" ? `z = ${v.toFixed(1)} mm` : `x = ${v[0].toFixed(1)} · y = ${v[1].toFixed(1)}`;
+    const aller = type === "case" ? `<button class="btn sm ghost ctl" data-aller="${k.toLowerCase()}">Y aller</button>` : "<span></span>";
+    return `<div class="crow"><span class="ck ${c.calibres?.includes(k) ? "ok" : ""}"></span>
+      <div><b>${nom}</b><small>${val}</small></div>${aller}<button class="btn sm ctl" data-memo="${k}">Enregistrer ici</button></div>`;
+  }).join("");
+  $("calib").querySelectorAll("[data-memo]").forEach(b => b.onclick = () => api("calib", { nom: b.dataset.memo }).catch(() => {}));
+  $("calib").querySelectorAll("[data-aller]").forEach(b => b.onclick = () => api("aller", { case: b.dataset.aller }).catch(() => {}));
+  $("selOutil").value = c.outil;
+  $("vitesse").value = c.vitesse; $("vitVal").textContent = c.vitesse + " %";
+  majOutil();
+}
+$("selOutil").onchange = e => api("reglages", { outil: e.target.value }).catch(() => {});
+$("vitesse").oninput = e => $("vitVal").textContent = e.target.value + " %";
+$("vitesse").onchange = e => api("reglages", { vitesse: +e.target.value }).catch(() => {});
+
+// Centre d'une case, même calcul que serveur.py
+function posCase(c, f, r) {
+  const [a1, h1, a8] = [c.A1, c.H1, c.A8];
+  return [a1[0] + (h1[0] - a1[0]) * f / 7 + (a8[0] - a1[0]) * r / 7, a1[1] + (h1[1] - a1[1]) * f / 7 + (a8[1] - a1[1]) * r / 7];
+}
+function atteignable(x, y) { const [mn, mx] = etat?.portee || [120, 315], d = Math.hypot(x, y); return d >= mn && d <= mx; }
+
+// ---------- Vue de dessus ----------
+function dessinerCarte(c, p) {
+  const S = 0.66, cx = 220, cy = 236;                      // 1 mm = 0,55 px ; X vers le haut, Y vers la gauche
+  const P = (x, y) => [cx - y * S, cy - x * S];
+  const [mn, mx] = etat?.portee || [120, 315];
+  let s = `<circle cx="${cx}" cy="${cy}" r="${(mx + mn) / 2 * S}" fill="none" stroke="#1d2025" stroke-width="${(mx - mn) * S}"/>
+    <circle cx="${cx}" cy="${cy}" r="${mx * S}" fill="none" stroke="#30343b" stroke-dasharray="4 4"/>
+    <circle cx="${cx}" cy="${cy}" r="${mn * S}" fill="none" stroke="#30343b" stroke-dasharray="4 4"/>
+    <rect x="${cx - 28}" y="${cy - 12}" width="56" height="40" rx="8" fill="#24272d" stroke="#3a3e46"/>
+    <text x="${cx}" y="${cy + 12}" fill="#9b958a" font-size="11" font-weight="700" text-anchor="middle">Dobot</text>`;
+  // cases
+  const ux = [(c.H1[0] - c.A1[0]) / 7, (c.H1[1] - c.A1[1]) / 7], uy = [(c.A8[0] - c.A1[0]) / 7, (c.A8[1] - c.A1[1]) / 7];
+  for (let f = 0; f < 8; f++) for (let r = 0; r < 8; r++) {
+    const [x, y] = posCase(c, f, r);
+    const coins = [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]].map(([a, b]) => P(x + a * ux[0] + b * uy[0], y + a * ux[1] + b * uy[1]).join(",")).join(" ");
+    const ok = atteignable(x, y);
+    s += `<polygon points="${coins}" fill="${(f + r) % 2 ? "#ead9b9" : "#a27449"}" stroke="${ok ? "none" : "#ff5b4f"}" stroke-width="${ok ? 0 : 1.5}" opacity="${ok ? .9 : .55}"/>`;
+  }
+  // repères
+  for (const [k, lab] of [["A1", "A1"], ["H1", "H1"], ["A8", "A8"]]) {
+    const [X, Y] = P(...c[k]);
+    s += `<text x="${X}" y="${Y + 3.5}" font-size="9.5" font-weight="800" text-anchor="middle" fill="#1b1306">${lab}</text>`;
+  }
+  const [dX, dY] = P(...c.defausse);
+  s += `<rect x="${dX - 9}" y="${dY - 9}" width="18" height="18" rx="4" fill="none" stroke="#d9a54a" stroke-width="2" stroke-dasharray="3 2"/>
+    <text x="${dX}" y="${dY - 13}" font-size="9.5" fill="#d9a54a" text-anchor="middle" font-weight="700">défausse</text>`;
+  if (p) {
+    const [X, Y] = P(p.x, p.y);
+    s += `<line x1="${cx}" y1="${cy}" x2="${X}" y2="${Y}" stroke="#4aa3ff" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+      <circle cx="${X}" cy="${Y}" r="7" fill="${outilActif ? "#7fcf9a" : "#4aa3ff"}" stroke="#0b0c0e" stroke-width="2"/>`;
+  }
+  s += `<text x="12" y="20" font-size="11" fill="#5f5b54">↑ X (avant) · ← Y (gauche)</text>`;
+  $("carte").innerHTML = s;
+}
+
+// ---------- Navigation & journal ----------
+document.querySelectorAll(".nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".vue").forEach(v => v.hidden = v.id !== b.dataset.vue);
+  $("titre").textContent = b.dataset.t; $("sousTitre").textContent = b.dataset.s;
+  try { localStorage.setItem("vueDobot", b.dataset.vue); } catch {}
+});
+try { document.querySelector(`.nav [data-vue="${localStorage.getItem("vueDobot")}"]`)?.click(); } catch {}
+$("conHead").onclick = () => $("console").classList.toggle("open");
+
+chargerPorts();
+rafraichir();
+</script>
+<script src="lib/chess.min.js"></script>
+<script src="echecs.js"></script>
+</body>
+</html>

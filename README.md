@@ -1,37 +1,79 @@
-# MorseN'Chess — SAE501
+<div align="center">
 
-Bras robotisé à 6 servomoteurs piloté depuis une interface web : il joue aux échecs et traduit chaque coup en morse.
+# MorseN'Chess
 
-## Contenu
+**Un bras robotisé qui joue aux échecs à partir de coups tapés en morse**
 
-| Dossier | Rôle |
-|---|---|
-| `interface/` | Interface web : réglage des 6 servos, vue 3D du bras (three.js), partie d'échecs, mode apprentissage des cases |
-| `servo_test/servo_test.ino` | Programme Arduino Uno qui pilote les servos via le port série (115200 bauds) |
-| `Resume_MorseNChess.txt` | Résumé du projet et câblage |
+SAE501 · BUT R&T · IUT de La Réunion
 
-## Utilisation
+[![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/docs/Web/JavaScript)
+[![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/docs/Web/HTML)
+[![Dobot Magician](https://img.shields.io/badge/Dobot-Magician-1E90FF)](https://www.dobot-robots.com)
+[![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-A22846?logo=raspberrypi&logoColor=white)](https://www.raspberrypi.com)
+[![Arduino](https://img.shields.io/badge/Arduino-Uno-00878F?logo=arduino&logoColor=white)](https://www.arduino.cc)
+[![three.js](https://img.shields.io/badge/three.js-000000?logo=threedotjs&logoColor=white)](https://threejs.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+
+[Fonctionnement](#fonctionnement) · [Version Dobot](#version-dobot-magician) · [Ancienne version](#ancienne-version-bras-à-6-servos) · [Fichiers](#fichiers)
+
+</div>
+
+<p align="center">
+  <img src="docs/pilotage.png" alt="Page de pilotage du Dobot : position de l'outil, déplacements, vue de dessus de l'échiquier et calibrage" width="900">
+</p>
+
+---
+
+## Fonctionnement
+
+```
+Bouton morse ──► Raspberry Pi (décodage, vérification du coup, écran) ──USB──► Dobot Magician
+```
+
+- Le joueur tape son coup en **morse** (ex. `E2E4`).
+- Le coup est vérifié avec les **règles complètes des échecs** (chess.js).
+- Le **Dobot Magician** déplace la pièce avec sa pince pneumatique. Les prises, le roque et la prise en passant sont gérés.
+
+## Version Dobot Magician
+
+Programme dans [`dobot/`](dobot) : un serveur Python et une page web locale.
+
+1. Brancher le Dobot en USB et l'allumer.
+2. Double-cliquer sur `dobot/LANCER.bat`. Il installe `pyserial` si besoin, lance `serveur.py` et ouvre http://localhost:8000.
+3. Choisir le port du Dobot (ou **Simulation** sans matériel), cliquer sur **Connecter**, puis sur **Origine (Home)**.
+4. Onglet **Pilotage** : calibrer avec l'outil au centre de A1, H1 et A8 (les 61 autres cases sont calculées), puis la défausse, la hauteur de prise et la hauteur sûre. Le calibrage est enregistré dans `dobot/calibration.json`.
+5. Onglet **Échecs** : jouer un coup, puis **Jouer ce coup avec le Dobot**. Le mode test envoie le bras au-dessus de la case cliquée.
+
+**Sécurité :** bouton **ARRÊT** ou touche `Échap`. Un coup n'est lancé que si toutes ses cases sont à portée du Dobot (environ 120 à 315 mm de son axe). Les cases hors de portée apparaissent en rouge.
+
+## Ancienne version (bras à 6 servos)
+
+Conservée dans [`interface/`](interface) et [`servo_test/`](servo_test). C'est une interface web (Web Serial, vue 3D three.js) qui pilote un Arduino Uno.
 
 1. Téléverser `servo_test/servo_test.ino` sur l'Arduino Uno.
-2. Ouvrir `interface/index.html` dans Chrome ou Edge (Web Serial), puis **Connecter**.
-3. Sans bras branché, l'interface fonctionne en **simulation** : les curseurs et la démo font bouger le bras en 3D.
+2. Ouvrir `interface/index.html` dans Chrome ou Edge, puis cliquer sur **Connecter**. Sans bras, l'interface fonctionne en simulation 3D.
 
-L'interface vérifie à la connexion que la version du programme Arduino (`VERSION`) correspond à celle attendue (`VERSION_ARDUINO`).
-
-### Commandes série
-
-| Commande | Effet |
+| Commande série | Effet |
 |---|---|
 | `3 45` | servo 3 à 45° (servos numérotés 1 à 6) |
-| `s 3` | balayage du servo 3 autour du repos |
 | `r` | tous les servos au repos |
 | `?` | angles actuels |
 | `v` | version du programme |
 | `!` | arrêt d'urgence |
 
-### Vue 3D
+## Fichiers
 
-Glisser : orbite · Maj + glisser : déplacer · Ctrl + glisser ou molette : zoom. Console : `²` ou `Ctrl + J`.
+| Fichier | Rôle |
+|---|---|
+| `dobot/dobot.py` | Communication USB avec le Dobot (protocole série officiel) et Dobot simulé |
+| `dobot/serveur.py` | Serveur web local : API de pilotage, calibrage, exécution des coups |
+| `dobot/web/` | Page web : pilotage, vue de dessus, calibrage, partie d'échecs |
+| `dobot/LANCER.bat` | Lancement en double-clic |
+| `interface/` | Ancienne interface : réglage des 6 servos, vue 3D, échecs |
+| `servo_test/servo_test.ino` | Programme Arduino des 6 servos (115200 bauds) |
+| `CONTEXTE.md` | Où en est le projet |
+| `docs/` | Captures d'écran du README |
 
 ## Licence
 
