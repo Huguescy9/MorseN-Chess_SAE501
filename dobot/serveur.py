@@ -30,9 +30,9 @@ DOSSIER = os.path.dirname(os.path.abspath(__file__))
 FICHIER_CALIB = os.path.join(DOSSIER, "calibration.json")
 FILES = "abcdefgh"
 
-# Valeurs de départ (plateau de 2 cm devant le Dobot) : à refaire avec le vrai plateau
+# Valeurs de départ : plus grand plateau atteignable (17,6 cm), à ajuster avec le vrai plateau
 CALIB_DEFAUT = {
-    "A1": [150.0, 70.0], "H8": [290.0, -70.0], "H1": [150.0, -70.0], "A8": [290.0, 70.0],
+    "A1": [156.5, 77.0], "H8": [310.5, -77.0], "H1": [156.5, -77.0], "A8": [310.5, 77.0],   # plateau 17,6 cm (cases 22 mm)
     "defausse": [200.0, 150.0], "z_prise": -40.0, "z_haut": 20.0, "r": 0.0,
     "outil": "pince", "vitesse": 40, "calibres": [],
 }

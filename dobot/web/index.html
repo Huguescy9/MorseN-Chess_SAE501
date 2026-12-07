@@ -602,12 +602,12 @@ function anglesBras(x, y, z) {
   return [90 - th * 180 / Math.PI, -Math.atan2(b - cb, a - ca) * 180 / Math.PI];
 }
 function atteignable(x, y) {
-  const [mn, mx] = etat?.portee || [120, 315], d = Math.hypot(x, y);
+  const [mn, mx] = etat?.portee || [120, 335], d = Math.hypot(x, y);
   if (d < mn || d > mx || Math.abs(Math.atan2(y, x) * 180 / Math.PI) > 88) return false;
   const c = etat?.calib;
   return [c?.z_haut ?? 20, c?.z_prise ?? -40].every(z => {
     const j = anglesBras(x, y, z);
-    return j && j[0] >= -4 && j[0] <= 82 && j[1] >= 8 && j[1] <= 85;
+    return j && j[0] >= -4 && j[0] <= 82 && j[1] >= 8 && j[1] <= 85 && j[1] - j[0] >= -50;   // -50 : ouverture entre les bras (voir dobot.py)
   });
 }
 
@@ -616,7 +616,7 @@ function dessinerCarte(c, p) {
   const S = ECHELLE, cx = 0, cy = 0;                       // le Dobot au centre ; la vue tourne selon « Je me tiens »
   const { haut: U, droite: R } = VUES[vue];
   const P = (x, y) => [cx + (x * R[0] + y * R[1]) * S, cy - (x * U[0] + y * U[1]) * S];
-  const [mn, mx] = etat?.portee || [120, 315];
+  const [mn, mx] = etat?.portee || [120, 335];
   // cadre : demi-disque de portée (devant le Dobot) + le Dobot lui-même
   const pts = [[0, 0]];
   for (let a = -90; a <= 90; a += 10) pts.push([mx * Math.cos(a * Math.PI / 180), mx * Math.sin(a * Math.PI / 180)]);

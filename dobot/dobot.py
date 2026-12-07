@@ -37,7 +37,7 @@ MOVJ = 1   # mouvement articulaire vers (x, y, z) : rapide, trajectoire courbe
 MOVL = 2   # mouvement en ligne droite vers (x, y, z) : pour monter / descendre
 
 # Zone atteignable (mm), avec une marge de sécurité
-RAYON_MIN, RAYON_MAX = 120.0, 315.0
+RAYON_MIN, RAYON_MAX = 120.0, 335.0   # les limites d'angles (J2, J3) restent le vrai garde-fou
 Z_MIN, Z_MAX = -80.0, 150.0
 ANGLE_MAX = 88.0   # rotation de la base : -90° à +90° (doc constructeur), avec une marge
 
@@ -50,6 +50,9 @@ BRAS_ARRIERE, AVANT_BRAS, DECALAGE_OUTIL = 135.0, 147.0, 59.7
 # (bras presque tendu), alors que la doc annonce -15°. On garde de la marge.
 J2_MIN, J2_MAX = -4.0, 82.0    # bras arrière : 0° = vertical, plus grand = penché en avant (doc : -5 à 85)
 J3_MIN, J3_MAX = 8.0, 85.0     # avant-bras : 0° = horizontal, plus grand = pointe vers le bas
+# Ouverture entre les deux bras (J3 - J2) : mesurée sur le vrai bras, il se bloque vers -55°
+# (bras penché en avant et avant-bras presque horizontal : loin et bas). On garde 5° de marge.
+OUVERTURE_MIN = -50.0
 
 
 class ErreurDobot(Exception):
@@ -99,6 +102,9 @@ def verifier_atteignable(x, y, z):
     if j3 > J3_MAX or j2 < J2_MIN:
         raise ErreurDobot(f"hors de portée en x={x:.0f} y={y:.0f} z={z:.0f} "
                           "(bras trop replié : éloigne-toi de la base ou monte)")
+    if j3 - j2 < OUVERTURE_MIN:
+        raise ErreurDobot(f"hors de portée en x={x:.0f} y={y:.0f} z={z:.0f} "
+                          "(bras trop ouvert, trop loin et trop bas : monte ou rapproche-toi de la base)")
 
 
 def depassement(x, y, z):
@@ -107,7 +113,8 @@ def depassement(x, y, z):
     if a is None:
         return 999.0
     _, j2, j3 = a
-    return (max(0, J3_MIN - j3) + max(0, j3 - J3_MAX) + max(0, J2_MIN - j2) + max(0, j2 - J2_MAX))
+    return (max(0, J3_MIN - j3) + max(0, j3 - J3_MAX) + max(0, J2_MIN - j2) + max(0, j2 - J2_MAX)
+            + max(0, OUVERTURE_MIN - (j3 - j2)))
 
 
 def verifier_trajet(depart, arrivee, mode):

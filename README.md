@@ -58,7 +58,28 @@ Programme dans [`dobot/`](dobot) : un serveur Python et une page web locale.
 - **Je me tiens** : oriente la vue de dessus selon la place de l'opérateur (derrière, devant, à gauche ou à droite du Dobot).
 - **Trajets sûrs** : pour « Y aller », les positions et les coups, le bras monte d'abord à la hauteur sûre, se déplace, puis redescend. Les longs déplacements se font en mouvement articulaire pour ne pas frôler la base.
 
-**Sécurité :** bouton **ARRÊT** ou touche `Échap`. Un coup n'est lancé que si toutes ses cases sont à portée du Dobot (environ 120 à 315 mm de son axe). Les cases hors de portée apparaissent en rouge. Chaque mouvement est vérifié avant envoi par rapport aux limites des articulations, mesurées sur le vrai bras et plus prudentes que la documentation. Si le Dobot refuse une commande, ses alarmes sont effacées pour qu'il ne reste pas bloqué.
+### Plateau
+
+Le plus grand plateau atteignable, mesuré sur le vrai bras avec la pince, fait **17,6 cm de côté (cases de 22 mm)** :
+
+- bord des cases côté robot à **14,5 cm** de l'axe du Dobot, bord éloigné à 32,2 cm ;
+- centré sur l'axe du bras (8,8 cm de chaque côté) ;
+- centres des coins : A1 (156,5 ; 77), H1 (156,5 ; −77), A8 (310,5 ; 77), H8 (310,5 ; −77), en mm.
+
+Ce placement a été vérifié sur le bras aux 4 coins, à la hauteur de prise (Z = −40) et à la hauteur sûre (Z = +20). Seul le centre des cases compte : le cadre du plateau peut dépasser, s'il ne touche pas le socle.
+
+**Limites mesurées** (bras arrière J2 : 0° = vertical ; avant-bras J3 : 0° = horizontal) :
+
+| Limite | Butée réelle | Utilisée par le programme |
+|---|---|---|
+| J2 min (bras replié vers l'arrière) | −5° | −4° |
+| J2 max (bras penché en avant) | ≈ 85° | 82° |
+| J3 max (avant-bras vers le bas, près de la base) | ≈ 87° | 85° |
+| Ouverture J3 − J2 (loin et bas) | ≈ −55° | −50° |
+
+Toucher une butée bloque le Dobot : il refuse ensuite tout mouvement. Il faut alors l'éteindre, le rallumer et refaire **Origine (Home)**.
+
+**Sécurité :** bouton **ARRÊT** ou touche `Échap`. Un coup n'est lancé que si toutes ses cases sont à portée du Dobot (environ 120 à 335 mm de son axe, selon la hauteur). Les cases hors de portée apparaissent en rouge. Chaque mouvement est vérifié avant envoi par rapport aux limites des articulations, mesurées sur le vrai bras et plus prudentes que la documentation. Si le Dobot refuse une commande, ses alarmes sont effacées pour qu'il ne reste pas bloqué.
 
 ## Ancienne version (bras à 6 servos)
 
