@@ -39,6 +39,17 @@ MOVL = 2   # mouvement en ligne droite vers (x, y, z) : pour monter / descendre
 # Zone atteignable (mm), avec une marge de sécurité
 RAYON_MIN, RAYON_MAX = 120.0, 315.0
 Z_MIN, Z_MAX = -80.0, 150.0
+ANGLE_MAX = 88.0   # rotation de la base : -90° à +90° (doc constructeur), avec une marge
+
+ID_GET_ALARMS = 20
+
+# Géométrie du bras (mm), vérifiée sur le vrai Dobot : les angles calculés retombent
+# exactement sur ceux qu'il renvoie (Home : J2 = J3 = 45°).
+BRAS_ARRIERE, AVANT_BRAS, DECALAGE_OUTIL = 135.0, 147.0, 59.7
+# Limites des articulations, prudentes : le Dobot s'est bloqué avec l'avant-bras à J3 = -1°
+# (bras presque tendu), alors que la doc annonce -15°. On garde de la marge.
+J2_MIN, J2_MAX = -4.0, 82.0    # bras arrière : 0° = vertical, plus grand = penché en avant (doc : -5 à 85)
+J3_MIN, J3_MAX = 8.0, 85.0     # avant-bras : 0° = horizontal, plus grand = pointe vers le bas
 
 
 class ErreurDobot(Exception):
@@ -49,12 +60,73 @@ class Interrompu(Exception):
     """Levée quand l'arrêt d'urgence coupe un mouvement en cours."""
 
 
+def angles(x, y, z):
+    """Angles (J1, J2, J3) en degrés pour placer l'outil en (x, y, z), ou None si trop loin."""
+    a, b = math.hypot(x, y) - DECALAGE_OUTIL, z
+    d = math.hypot(a, b)
+    if d == 0:
+        return None
+    c = (BRAS_ARRIERE ** 2 + d * d - AVANT_BRAS ** 2) / (2 * BRAS_ARRIERE * d)
+    if abs(c) > 1:
+        return None
+    th = math.atan2(b, a) + math.acos(c)                    # inclinaison du bras arrière
+    coude_a, coude_b = BRAS_ARRIERE * math.cos(th), BRAS_ARRIERE * math.sin(th)
+    j2 = 90 - math.degrees(th)
+    j3 = -math.degrees(math.atan2(b - coude_b, a - coude_a))
+    return math.degrees(math.atan2(y, x)), j2, j3
+
+
 def verifier_atteignable(x, y, z):
     r = math.hypot(x, y)
+    angle = math.degrees(math.atan2(y, x))
+    if abs(angle) > ANGLE_MAX:
+        raise ErreurDobot(f"hors de portée : la base ne tourne que de -{ANGLE_MAX:.0f}° à +{ANGLE_MAX:.0f}° "
+                          f"(demandé {angle:.0f}°). X doit être positif (devant le Dobot)")
     if not RAYON_MIN <= r <= RAYON_MAX:
         raise ErreurDobot(f"hors de portée : {r:.0f} mm de l'axe (autorisé {RAYON_MIN:.0f} à {RAYON_MAX:.0f})")
     if not Z_MIN <= z <= Z_MAX:
         raise ErreurDobot(f"hauteur hors limites : z = {z:.0f} mm (autorisé {Z_MIN:.0f} à {Z_MAX:.0f})")
+    a = angles(x, y, z)
+    if a is None:
+        raise ErreurDobot(f"hors de portée : le bras ne peut pas aller si loin (x={x:.0f} y={y:.0f} z={z:.0f})")
+    _, j2, j3 = a
+    if j3 < J3_MIN:
+        raise ErreurDobot(f"hors de portée en x={x:.0f} y={y:.0f} z={z:.0f} "
+                          "(bras trop tendu vers le haut : descends ou rapproche-toi de la base)")
+    if j2 > J2_MAX:
+        raise ErreurDobot(f"hors de portée en x={x:.0f} y={y:.0f} z={z:.0f} "
+                          "(bras trop penché en avant : monte ou rapproche-toi de la base)")
+    if j3 > J3_MAX or j2 < J2_MIN:
+        raise ErreurDobot(f"hors de portée en x={x:.0f} y={y:.0f} z={z:.0f} "
+                          "(bras trop replié : éloigne-toi de la base ou monte)")
+
+
+def depassement(x, y, z):
+    """De combien de degrés la position sort des limites (0 = dans les limites)."""
+    a = angles(x, y, z)
+    if a is None:
+        return 999.0
+    _, j2, j3 = a
+    return (max(0, J3_MIN - j3) + max(0, j3 - J3_MAX) + max(0, J2_MIN - j2) + max(0, j2 - J2_MAX))
+
+
+def verifier_trajet(depart, arrivee, mode):
+    """Vérifie l'arrivée et, pour une ligne droite, une dizaine de points sur le chemin."""
+    try:
+        verifier_atteignable(*depart)
+    except ErreurDobot:
+        # Le bras est déjà hors limites (ex. déplacé à la main) : on accepte tout mouvement
+        # qui le ramène vers la zone sûre, pour qu'il ne reste pas coincé.
+        if abs(math.degrees(math.atan2(arrivee[1], arrivee[0]))) <= ANGLE_MAX \
+                and depassement(*arrivee) < depassement(*depart):
+            return
+        raise ErreurDobot("le bras est en limite : déplace-le dans l'autre sens "
+                          "(descendre ou se rapprocher de la base) pour le ramener en zone sûre")
+    verifier_atteignable(*arrivee)
+    if mode == MOVL:
+        for k in range(1, 10):
+            t = k / 10
+            verifier_atteignable(*(d + (a - d) * t for d, a in zip(depart, arrivee)))
 
 
 class Dobot:
@@ -148,11 +220,49 @@ class Dobot:
         return {"x": round(x, 1), "y": round(y, 1), "z": round(z, 1), "r": round(r, 1)}
 
     def aller(self, x, y, z, r=0.0, mode=MOVJ):
-        verifier_atteignable(x, y, z)
+        p = self.pose()
+        verifier_trajet((p["x"], p["y"], p["z"]), (x, y, z), mode)
         if self.arret.is_set():
             raise Interrompu()
+        self._commande(ID_CLEAR_ALARMS, 0x01)          # repart d'un état propre
         index = self._en_file(ID_PTP, struct.pack("<B4f", mode, x, y, z, r))
-        self._attendre(index)
+        try:
+            self._attendre(index, 5)   # rend la main quand le mouvement COMMENCE
+            self._attendre_arrivee(x, y, z)
+        except ErreurDobot:
+            self.debloquer()           # sinon la commande refusée bloque toutes les suivantes
+            raise
+
+    def debloquer(self):
+        """Vide la file du Dobot et efface les alarmes, pour pouvoir repartir après un refus."""
+        for ident in (ID_QUEUE_FORCE_STOP, ID_QUEUE_CLEAR, ID_QUEUE_START, ID_CLEAR_ALARMS):
+            try:
+                self._commande(ident, 0x01)
+            except ErreurDobot:
+                pass
+
+    def _attendre_arrivee(self, x, y, z, delai=60):
+        """Attend que le bras soit réellement arrivé. Erreur s'il s'arrête loin de la cible
+        (mouvement refusé par le Dobot : position impossible pour le bras)."""
+        limite = time.time() + delai
+        precedente, immobile_depuis = None, time.time()
+        while time.time() < limite:
+            if self.arret.is_set():
+                raise Interrompu()
+            p = self.pose()
+            ecart = math.dist((p["x"], p["y"], p["z"]), (x, y, z))
+            if ecart <= 2:
+                return
+            # Pas de test sur les alarmes : certaines restent actives sans bloquer le bras
+            # (ex. 0x12, impossible à effacer) et feraient échouer des mouvements valides.
+            if precedente and math.dist((p["x"], p["y"], p["z"]), precedente) > 0.2:
+                immobile_depuis = time.time()
+            precedente = (p["x"], p["y"], p["z"])
+            if time.time() - immobile_depuis > 1.5:      # ne bouge plus et pas arrivé
+                raise ErreurDobot(f"le Dobot n'a pas pu aller en x={x:.0f} y={y:.0f} z={z:.0f} "
+                                  f"(arrêté à {ecart:.0f} mm de la cible : position impossible ?)")
+            time.sleep(0.05)
+        raise ErreurDobot("mouvement trop long (bloqué ? alarme ?)")
 
     def outil(self, actif, type_outil="ventouse"):
         ident = ID_SUCTION if type_outil == "ventouse" else ID_GRIPPER
@@ -207,7 +317,7 @@ class DobotSimule:
         return {k: round(v, 1) for k, v in self.p.items()}
 
     def aller(self, x, y, z, r=0.0, mode=MOVJ):
-        verifier_atteignable(x, y, z)
+        verifier_trajet((self.p["x"], self.p["y"], self.p["z"]), (x, y, z), mode)
         if self.arret.is_set():
             raise Interrompu()
         depart = dict(self.p)

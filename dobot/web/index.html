@@ -231,12 +231,13 @@ input[type=range]{accent-color:var(--acc);width:100%}
           <div class="pas"><span>Pas :</span>
             <button class="chip" data-pas="1">1 mm</button><button class="chip on" data-pas="5">5 mm</button>
             <button class="chip" data-pas="10">10 mm</button><button class="chip" data-pas="20">20 mm</button>
+            <button class="chip" data-pas="50">50 mm</button><button class="chip" data-pas="100">100 mm</button>
           </div>
           <div class="jog">
             <div class="pad">
-              <span></span><button class="ctl" data-j="x,1">▲<small>+X</small></button><span></span>
-              <button class="ctl" data-j="y,1">◀<small>+Y</small></button><span class="c" style="display:grid;place-items:center;border-radius:12px">XY</span><button class="ctl" data-j="y,-1">▶<small>−Y</small></button>
-              <span></span><button class="ctl" data-j="x,-1">▼<small>−X</small></button><span></span>
+              <span></span><button class="ctl" data-d="haut">▲<small></small></button><span></span>
+              <button class="ctl" data-d="gauche">◀<small></small></button><span class="c" style="display:grid;place-items:center;border-radius:12px">XY</span><button class="ctl" data-d="droite">▶<small></small></button>
+              <span></span><button class="ctl" data-d="bas">▼<small></small></button><span></span>
             </div>
             <div class="zcol">
               <button class="ctl" data-j="z,1">▲<small>+Z</small></button><span class="lab">Z</span><button class="ctl" data-j="z,-1">▼<small>−Z</small></button>
@@ -246,7 +247,7 @@ input[type=range]{accent-color:var(--acc);width:100%}
             </div>
             <div class="outil">
               <button class="btn ctl" id="btnOutil">Pince : ouverte</button>
-              <p class="help" style="margin:0">Clavier : <b>flèches</b> = X/Y, <b>Page ↑/↓</b> = Z, <b>V</b> = outil.</p>
+              <p class="help" style="margin:0">Clavier : <b>flèches</b> = X/Y, <b>Z</b> = monter, <b>S</b> = descendre, <b>V</b> = outil.</p>
             </div>
           </div>
         </div>
@@ -266,6 +267,16 @@ input[type=range]{accent-color:var(--acc);width:100%}
       <div class="col">
         <div class="panel carte">
           <p class="eyebrow">Vue de dessus</p>
+          <label class="help" style="display:flex;gap:8px;align-items:center;margin:0 0 8px">Je me tiens :
+            <select id="selVue" class="inp" style="width:auto">
+              <option value="derriere">derrière le Dobot (échiquier devant lui)</option>
+              <option value="droite">à droite du Dobot</option>
+              <option value="gauche">à gauche du Dobot</option>
+              <option value="devant">devant le Dobot</option>
+            </select></label>
+          <label class="help" style="display:flex;gap:8px;align-items:center;margin:0 0 8px;cursor:pointer">
+            <input type="checkbox" id="chkSuivi"> <b>Le bras suit la souris</b>
+            <span id="suiviInfo">(clic gauche = descendre, clic droit = monter, molette = pince)</span></label>
           <svg id="carte" viewBox="0 0 440 270"></svg>
           <p class="help">Zone grise = portée du Dobot. Cases <b style="color:var(--err)">rouges</b> = hors de portée avec le calibrage actuel.</p>
         </div>
@@ -390,6 +401,7 @@ function afficher() {
     dernierJournal = e.id;
   }
 
+  majSuivi();
   if (etat?.calib) dessinerCarte(etat.calib, p);
   window.majEchecs?.();
 }
@@ -405,6 +417,90 @@ function jog(axe, signe) {
   api("pas", { ["d" + axe]: signe * pas }).catch(() => {});
 }
 document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => { const [a, s] = b.dataset.j.split(","); jog(a, +s); });
+
+// ---------- Orientation : où se tient l'utilisateur ----------
+// Pour chaque place, direction (dans les axes du Dobot) du haut et de la droite de l'écran.
+// Ainsi ▲ éloigne toujours le bras de toi, ▶ l'envoie toujours à ta droite.
+const VUES = {
+  droite:   { haut: [0, 1],  droite: [1, 0],  legende: "↑ +Y (gauche du Dobot) · → +X (avant du Dobot)" },
+  gauche:   { haut: [0, -1], droite: [-1, 0], legende: "↑ −Y (droite du Dobot) · → −X (arrière du Dobot)" },
+  derriere: { haut: [1, 0],  droite: [0, -1], legende: "↑ +X (avant du Dobot) · ← +Y (gauche du Dobot)" },
+  devant:   { haut: [-1, 0], droite: [0, 1],  legende: "↑ −X (vers le Dobot) · → +Y (gauche du Dobot)" },
+};
+// Par défaut : assis derrière le Dobot, l'échiquier devant lui (vérifié sur photos du montage).
+let vue = "derriere";
+try { const v = localStorage.getItem("vueDobot"); if (v in VUES) vue = v; } catch (e) {}
+function vecteur(dir) {
+  const { haut: U, droite: R } = VUES[vue];
+  return { haut: U, bas: [-U[0], -U[1]], droite: R, gauche: [-R[0], -R[1]] }[dir];
+}
+function jogDir(dir) { const [vx, vy] = vecteur(dir); if (vx) jog("x", vx); else jog("y", vy); }
+function majVue() {
+  $("selVue").value = vue;
+  document.querySelectorAll("[data-d]").forEach(b => {
+    const [vx, vy] = vecteur(b.dataset.d);
+    b.querySelector("small").textContent = vx ? (vx > 0 ? "+X" : "−X") : (vy > 0 ? "+Y" : "−Y");
+  });
+  if (etat?.calib) dessinerCarte(etat.calib, etat.pose);
+}
+document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => jogDir(b.dataset.d));
+
+// ---------- Le bras suit la souris (vue de dessus) ----------
+const ECHELLE = 0.66;            // px par mm dans la vue de dessus
+let suiviCible = null, suiviEnvoi = 0, suiviAttente = null;
+function sourisVersDobot(ev) {
+  const svg = $("carte"), pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const { haut: U, droite: R } = VUES[vue], a = q.x / ECHELLE, b = -q.y / ECHELLE;
+  return [a * R[0] + b * U[0], a * R[1] + b * U[1]];
+}
+function envoyerCible() {                       // au plus 6 envois par seconde
+  suiviAttente = null; suiviEnvoi = Date.now();
+  if (!suiviCible) return;
+  fetch("/api/suivi", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ x: suiviCible[0], y: suiviCible[1] }) }).catch(() => {});
+}
+$("chkSuivi").onchange = e => {
+  suiviCible = null;
+  e.target.blur();                              // rend le clavier (Échap, flèches) au pilotage
+  api("suivi", { actif: e.target.checked }).catch(() => { e.target.checked = false; });
+};
+$("carte").addEventListener("mousemove", ev => {
+  if (!etat?.suivi?.actif) return;
+  const [x, y] = sourisVersDobot(ev);
+  if (!atteignable(x, y)) { $("carte").style.cursor = "not-allowed"; return; }   // hors de portée : on ignore
+  $("carte").style.cursor = "crosshair";
+  suiviCible = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  if (etat?.calib) dessinerCarte(etat.calib, etat.pose);
+  const reste = 160 - (Date.now() - suiviEnvoi);
+  if (reste <= 0) envoyerCible(); else if (!suiviAttente) suiviAttente = setTimeout(envoyerCible, reste);
+});
+$("carte").addEventListener("mousedown", ev => {
+  if (!etat?.suivi?.actif) return;
+  if (ev.button === 0) { ev.preventDefault(); api("suivi", { action: "descendre" }).catch(() => {}); }
+  if (ev.button === 1) { ev.preventDefault(); $("btnOutil").click(); }     // molette : pincer / dépincer
+});
+$("carte").addEventListener("auxclick", ev => { if (etat?.suivi?.actif) ev.preventDefault(); });
+$("carte").addEventListener("contextmenu", ev => {
+  if (!etat?.suivi?.actif) return;
+  ev.preventDefault();                          // pas de menu du navigateur
+  api("suivi", { action: "monter" }).catch(() => {});
+});
+function majSuivi() {
+  const s = etat?.suivi, actif = !!s?.actif;
+  if (document.activeElement !== $("chkSuivi")) $("chkSuivi").checked = actif;
+  $("chkSuivi").disabled = !etat?.connecte;
+  $("suiviInfo").textContent = !actif ? "(clic gauche = descendre, clic droit = monter, molette = pince)"
+    : s.bas ? "— pince EN BAS : clic droit pour remonter avant de bouger" : "— à la hauteur sûre : clic gauche pour descendre";
+  if (!actif) { $("carte").style.cursor = ""; suiviCible = null; }
+}
+$("selVue").onchange = e => {
+  vue = e.target.value;
+  try { localStorage.setItem("vueDobot", vue); } catch (err) {}
+  majVue();
+};
+majVue();
 
 $("btnOutil").onclick = () => {
   outilActif = !outilActif;
@@ -425,9 +521,13 @@ document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") { if (e.key === "Escape") api("stop", {}).catch(() => {}); return; }
   if (e.key === "Escape" || e.key === " ") { e.preventDefault(); api("stop", {}).catch(() => {}); return; }
   if ($("vuePilotage").hidden) return;
-  const t = { ArrowUp: ["x", 1], ArrowDown: ["x", -1], ArrowLeft: ["y", 1], ArrowRight: ["y", -1], PageUp: ["z", 1], PageDown: ["z", -1] }[e.key];
+  if (e.ctrlKey || e.metaKey || e.altKey) return;   // laisse passer Ctrl+S, Ctrl+Z...
+  const touche = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const fleche = { ArrowUp: "haut", ArrowDown: "bas", ArrowLeft: "gauche", ArrowRight: "droite" }[touche];
+  if (fleche) { e.preventDefault(); jogDir(fleche); return; }
+  const t = { PageUp: ["z", 1], PageDown: ["z", -1], z: ["z", 1], s: ["z", -1] }[touche];
   if (t) { e.preventDefault(); jog(...t); }
-  if (e.key === "v" || e.key === "V") $("btnOutil").click();
+  if (touche === "v") $("btnOutil").click();
 });
 
 // ---------- Connexion ----------
@@ -451,7 +551,8 @@ $("btnCo").onclick = async () => {
 
 // ---------- Calibrage ----------
 const REFS = [
-  ["A1", "Case A1", "case"], ["H1", "Case H1", "case"], ["A8", "Case A8", "case"],
+  ["A1", "Case A1 (proche, à gauche)", "case"], ["H8", "Case H8 (au fond, à droite)", "case"],
+  ["H1", "Case H1 (proche, à droite)", "case"], ["A8", "Case A8 (au fond, à gauche)", "case"],
   ["defausse", "Défausse", "xy"], ["z_prise", "Hauteur de prise", "z"], ["z_haut", "Hauteur sûre", "z"],
 ];
 let calibSig = "";
@@ -462,10 +563,18 @@ function afficherCalib(c) {
   $("calib").innerHTML = REFS.map(([k, nom, type]) => {
     const v = c[k];
     const val = type === "z" ? `z = ${v.toFixed(1)} mm` : `x = ${v[0].toFixed(1)} · y = ${v[1].toFixed(1)}`;
-    const aller = type === "case" ? `<button class="btn sm ghost ctl" data-aller="${k.toLowerCase()}">Y aller</button>` : "<span></span>";
+    const aller = type === "case" || k === "defausse" ? `<button class="btn sm ghost ctl" data-aller="${k.toLowerCase()}">Y aller</button>` : "<span></span>";
     return `<div class="crow"><span class="ck ${c.calibres?.includes(k) ? "ok" : ""}"></span>
       <div><b>${nom}</b><small>${val}</small></div>${aller}<button class="btn sm ctl" data-memo="${k}">Enregistrer ici</button></div>`;
-  }).join("");
+  }).join("") + (() => {
+    // Taille déduite de la diagonale A1 → H8 (7 cases en diagonale)
+    const cote = Math.hypot(c.H8[0] - c.A1[0], c.H8[1] - c.A1[1]) / (7 * Math.SQRT2);
+    const rot = Math.atan2(c.H1[1] - c.A1[1], c.H1[0] - c.A1[0]) * 180 / Math.PI + 90;
+    return `<p class="help" style="margin:10px 0 0">Plateau : cases de <b>${cote.toFixed(1)} mm</b>,
+      plateau de <b>${(8 * cote).toFixed(0)} mm</b>, tourné de ${rot.toFixed(1)}°.
+      Enregistre <b>deux coins opposés</b> (A1 + H8, ou H1 + A8), pince <b>au centre</b> de la case :
+      les deux autres coins sont calculés.</p>`;
+  })();
   $("calib").querySelectorAll("[data-memo]").forEach(b => b.onclick = () => api("calib", { nom: b.dataset.memo }).catch(() => {}));
   $("calib").querySelectorAll("[data-aller]").forEach(b => b.onclick = () => api("aller", { case: b.dataset.aller }).catch(() => {}));
   $("selOutil").value = c.outil;
@@ -475,22 +584,50 @@ function afficherCalib(c) {
 $("selOutil").onchange = e => api("reglages", { outil: e.target.value }).catch(() => {});
 $("vitesse").oninput = e => $("vitVal").textContent = e.target.value + " %";
 $("vitesse").onchange = e => api("reglages", { vitesse: +e.target.value }).catch(() => {});
+// Après un choix dans une liste ou un curseur, on rend le clavier au pilotage (Z/S, flèches, V)
+document.querySelectorAll("select, input[type=range]").forEach(el => el.addEventListener("change", () => el.blur()));
 
 // Centre d'une case, même calcul que serveur.py
 function posCase(c, f, r) {
   const [a1, h1, a8] = [c.A1, c.H1, c.A8];
   return [a1[0] + (h1[0] - a1[0]) * f / 7 + (a8[0] - a1[0]) * r / 7, a1[1] + (h1[1] - a1[1]) * f / 7 + (a8[1] - a1[1]) * r / 7];
 }
-function atteignable(x, y) { const [mn, mx] = etat?.portee || [120, 315], d = Math.hypot(x, y); return d >= mn && d <= mx; }
+// Même vérification que dobot.py : angle de la base + angles du bras (calcul géométrique),
+// à la hauteur sûre ET à la hauteur de prise.
+function anglesBras(x, y, z) {
+  const a = Math.hypot(x, y) - 59.7, b = z, d = Math.hypot(a, b);
+  const c = (135 * 135 + d * d - 147 * 147) / (2 * 135 * d);
+  if (!d || Math.abs(c) > 1) return null;
+  const th = Math.atan2(b, a) + Math.acos(c), ca = 135 * Math.cos(th), cb = 135 * Math.sin(th);
+  return [90 - th * 180 / Math.PI, -Math.atan2(b - cb, a - ca) * 180 / Math.PI];
+}
+function atteignable(x, y) {
+  const [mn, mx] = etat?.portee || [120, 315], d = Math.hypot(x, y);
+  if (d < mn || d > mx || Math.abs(Math.atan2(y, x) * 180 / Math.PI) > 88) return false;
+  const c = etat?.calib;
+  return [c?.z_haut ?? 20, c?.z_prise ?? -40].every(z => {
+    const j = anglesBras(x, y, z);
+    return j && j[0] >= -4 && j[0] <= 82 && j[1] >= 8 && j[1] <= 85;
+  });
+}
 
 // ---------- Vue de dessus ----------
 function dessinerCarte(c, p) {
-  const S = 0.66, cx = 220, cy = 236;                      // 1 mm = 0,55 px ; X vers le haut, Y vers la gauche
-  const P = (x, y) => [cx - y * S, cy - x * S];
+  const S = ECHELLE, cx = 0, cy = 0;                       // le Dobot au centre ; la vue tourne selon « Je me tiens »
+  const { haut: U, droite: R } = VUES[vue];
+  const P = (x, y) => [cx + (x * R[0] + y * R[1]) * S, cy - (x * U[0] + y * U[1]) * S];
   const [mn, mx] = etat?.portee || [120, 315];
-  let s = `<circle cx="${cx}" cy="${cy}" r="${(mx + mn) / 2 * S}" fill="none" stroke="#1d2025" stroke-width="${(mx - mn) * S}"/>
-    <circle cx="${cx}" cy="${cy}" r="${mx * S}" fill="none" stroke="#30343b" stroke-dasharray="4 4"/>
-    <circle cx="${cx}" cy="${cy}" r="${mn * S}" fill="none" stroke="#30343b" stroke-dasharray="4 4"/>
+  // cadre : demi-disque de portée (devant le Dobot) + le Dobot lui-même
+  const pts = [[0, 0]];
+  for (let a = -90; a <= 90; a += 10) pts.push([mx * Math.cos(a * Math.PI / 180), mx * Math.sin(a * Math.PI / 180)]);
+  const ecr = pts.map(q => P(...q));
+  const xs = ecr.map(q => q[0]), ys = ecr.map(q => q[1]), m = 34;
+  const vb = [Math.min(...xs) - m, Math.min(...ys) - m - 14, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 2 * m + 14];
+  $("carte").setAttribute("viewBox", vb.join(" "));
+  // zone atteignable : demi-anneau devant le Dobot (la base tourne de -90° à +90°)
+  const arc = (rayon, de, a) => { const q = []; for (let k = 0; k <= 36; k++) { const t = (de + (a - de) * k / 36) * Math.PI / 180; q.push(P(rayon * Math.cos(t), rayon * Math.sin(t)).join(",")); } return q; };
+  const anneau = [...arc(mx, -90, 90), ...arc(mn, 90, -90)].join(" ");
+  let s = `<polygon points="${anneau}" fill="#1d2025" stroke="#30343b" stroke-dasharray="4 4"/>
     <rect x="${cx - 28}" y="${cy - 12}" width="56" height="40" rx="8" fill="#24272d" stroke="#3a3e46"/>
     <text x="${cx}" y="${cy + 12}" fill="#9b958a" font-size="11" font-weight="700" text-anchor="middle">Dobot</text>`;
   // cases
@@ -502,7 +639,7 @@ function dessinerCarte(c, p) {
     s += `<polygon points="${coins}" fill="${(f + r) % 2 ? "#ead9b9" : "#a27449"}" stroke="${ok ? "none" : "#ff5b4f"}" stroke-width="${ok ? 0 : 1.5}" opacity="${ok ? .9 : .55}"/>`;
   }
   // repères
-  for (const [k, lab] of [["A1", "A1"], ["H1", "H1"], ["A8", "A8"]]) {
+  for (const [k, lab] of [["A1", "A1"], ["H1", "H1"], ["A8", "A8"], ["H8", "H8"]]) {
     const [X, Y] = P(...c[k]);
     s += `<text x="${X}" y="${Y + 3.5}" font-size="9.5" font-weight="800" text-anchor="middle" fill="#1b1306">${lab}</text>`;
   }
@@ -514,7 +651,12 @@ function dessinerCarte(c, p) {
     s += `<line x1="${cx}" y1="${cy}" x2="${X}" y2="${Y}" stroke="#4aa3ff" stroke-width="3" stroke-linecap="round" opacity=".6"/>
       <circle cx="${X}" cy="${Y}" r="7" fill="${outilActif ? "#7fcf9a" : "#4aa3ff"}" stroke="#0b0c0e" stroke-width="2"/>`;
   }
-  s += `<text x="12" y="20" font-size="11" fill="#5f5b54">↑ X (avant) · ← Y (gauche)</text>`;
+  if (suiviCible && etat?.suivi?.actif) {                 // point visé par la souris
+    const [X, Y] = P(...suiviCible);
+    s += `<g stroke="#d9a54a" stroke-width="1.5"><circle cx="${X}" cy="${Y}" r="6" fill="none"/>
+      <line x1="${X - 10}" y1="${Y}" x2="${X + 10}" y2="${Y}"/><line x1="${X}" y1="${Y - 10}" x2="${X}" y2="${Y + 10}"/></g>`;
+  }
+  s += `<text x="${vb[0] + 8}" y="${vb[1] + 16}" font-size="11" fill="#5f5b54">${VUES[vue].legende}</text>`;
   $("carte").innerHTML = s;
 }
 

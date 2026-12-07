@@ -15,6 +15,7 @@ Calibrage (fichier calibration.json, créé automatiquement) :
 """
 
 import json
+import math
 import os
 import sys
 import threading
@@ -31,7 +32,7 @@ FILES = "abcdefgh"
 
 # Valeurs de départ (plateau de 2 cm devant le Dobot) : à refaire avec le vrai plateau
 CALIB_DEFAUT = {
-    "A1": [150.0, 70.0], "H1": [150.0, -70.0], "A8": [290.0, 70.0],
+    "A1": [150.0, 70.0], "H8": [290.0, -70.0], "H1": [150.0, -70.0], "A8": [290.0, 70.0],
     "defausse": [200.0, 150.0], "z_prise": -40.0, "z_haut": 20.0, "r": 0.0,
     "outil": "pince", "vitesse": 40, "calibres": [],
 }
@@ -42,6 +43,9 @@ tache = None                     # mouvement en cours, affiché par la page
 verrou_mvt = threading.Lock()    # un seul mouvement à la fois
 journal = []                     # derniers messages pour la console de la page
 compteur = 0
+# Suivi de la souris : la page envoie la position pointée, une boucle y emmène le bras.
+suivi = {"actif": False, "cible": None, "bas": False, "demande": None, "erreur": None, "outil": None}
+VITESSE_SUIVI = 30               # % : vitesse limitée pendant le suivi
 
 
 def noter(msg, niveau="info"):
@@ -64,6 +68,30 @@ def sauver_calib():
         json.dump(calib, f, indent=2)
 
 
+def coins_depuis_diagonale(diagonale="A1H8"):
+    """Calcule les deux autres coins à partir d'une diagonale du plateau (centres des cases) :
+    A1 + H8 -> H1 et A8, ou H1 + A8 -> A1 et H8.
+    Le plateau est carré : les deux autres coins sont à 90° de part et d'autre du centre."""
+    if diagonale == "A1H8":
+        (ax, ay), (hx, hy) = calib["A1"], calib["H8"]
+        cx, cy = (ax + hx) / 2, (ay + hy) / 2          # centre du plateau
+        vx, vy = (hx - ax) / 2, (hy - ay) / 2          # demi-diagonale A1 -> H8
+        calib["A8"] = [round(cx - vy, 1), round(cy + vx, 1)]
+        calib["H1"] = [round(cx + vy, 1), round(cy - vx, 1)]
+    else:
+        (hx, hy), (ax, ay) = calib["H1"], calib["A8"]
+        cx, cy = (ax + hx) / 2, (ay + hy) / 2
+        vx, vy = (ax - hx) / 2, (ay - hy) / 2          # demi-diagonale H1 -> A8
+        calib["A1"] = [round(cx - vy, 1), round(cy + vx, 1)]
+        calib["H8"] = [round(cx + vy, 1), round(cy - vx, 1)]
+
+
+def taille_case():
+    """Côté d'une case (mm), d'après la diagonale A1-H8 (7 cases en diagonale)."""
+    (ax, ay), (hx, hy) = calib["A1"], calib["H8"]
+    return math.hypot(hx - ax, hy - ay) / (7 * math.sqrt(2))
+
+
 def position_case(case):
     """Centre d'une case (ex. 'e4') calculé à partir de A1, H1 et A8."""
     if case == "defausse":
@@ -76,12 +104,85 @@ def position_case(case):
 
 
 # ---------- Mouvements ----------
+def arreter_suivi(raison=None):
+    """Coupe le suivi de la souris et remet la vitesse normale."""
+    if not suivi["actif"]:
+        return
+    suivi.update(actif=False, cible=None, demande=None)
+    if bras:
+        try:
+            bras.vitesse(calib["vitesse"])
+        except ErreurDobot:
+            pass
+    noter("Suivi de la souris : désactivé" + (f" ({raison})" if raison else ""))
+
+
+def actionner_outil(actif):
+    """Ferme (actif) ou ouvre la pince / la ventouse ; à l'ouverture, la pompe est coupée."""
+    bras.outil(actif, calib["outil"])
+    if not actif:
+        time.sleep(0.6)
+        bras.outil_repos(calib["outil"])
+
+
+def boucle_suivi():
+    """Tourne en permanence : emmène le bras vers la dernière position de la souris.
+    Le bras reste à la hauteur sûre ; clic gauche = descendre, clic droit = remonter."""
+    derniere = None
+    while True:
+        time.sleep(0.05)
+        if not (suivi["actif"] and bras):
+            derniere = None
+            continue
+        demande, cible = suivi["demande"], suivi["cible"]
+        if not verrou_mvt.acquire(blocking=False):   # un autre mouvement est en cours
+            continue
+        try:
+            if suivi.get("outil") is not None:               # pincer / dépincer (touche V, clic molette)
+                actif, suivi["outil"] = suivi["outil"], None
+                actionner_outil(actif)
+                continue
+            p = bras.pose()
+            if demande == "descendre" and not suivi["bas"]:
+                suivi["demande"] = None
+                bras.aller(p["x"], p["y"], calib["z_prise"], calib["r"], MOVL)
+                suivi["bas"] = True
+            elif demande == "monter":
+                suivi["demande"] = None
+                bras.aller(p["x"], p["y"], calib["z_haut"], calib["r"], MOVL)
+                suivi["bas"] = False
+            elif demande:
+                suivi["demande"] = None
+            elif cible and not suivi["bas"] and cible != derniere:
+                derniere = cible
+                x, y = cible
+                if p["z"] < calib["z_haut"] - 0.5:            # d'abord remonter à la hauteur sûre
+                    bras.aller(p["x"], p["y"], calib["z_haut"], calib["r"], MOVL)
+                if math.hypot(x - p["x"], y - p["y"]) > 2:
+                    bras.aller(x, y, calib["z_haut"], calib["r"], MOVJ)
+            suivi["erreur"] = None
+        except Interrompu:
+            arreter_suivi("arrêt d'urgence")
+        except ErreurDobot as e:
+            if str(e) != suivi["erreur"]:                    # pas de répétition dans le journal
+                noter(f"Suivi : {e}", "err")
+            suivi["erreur"] = str(e)
+        except Exception as e:
+            noter(f"Suivi : {type(e).__name__} : {e}", "err")
+            arreter_suivi("erreur")
+        finally:
+            verrou_mvt.release()
+
+
 def executer(libelle, etapes):
     """Exécute une liste d'étapes (texte, fonction) dans un fil séparé."""
     global tache
     if not bras:
         raise ErreurDobot("Dobot non connecté")
-    if not verrou_mvt.acquire(blocking=False):
+    etait_suivi = suivi["actif"]
+    arreter_suivi("autre mouvement lancé")
+    libre = verrou_mvt.acquire(timeout=5) if etait_suivi else verrou_mvt.acquire(blocking=False)
+    if not libre:
         raise ErreurDobot("un mouvement est déjà en cours")
     bras.arret.clear()
     tache = {"libelle": libelle, "etapes": [e[0] for e in etapes], "etape": 0, "fini": False, "erreur": None}
@@ -107,6 +208,20 @@ def executer(libelle, etapes):
     threading.Thread(target=fil, daemon=True).start()
 
 
+def etapes_trajet(x, y, z, r, libelle):
+    """Aller en (x, y, z) sans rien accrocher : monter d'abord à la hauteur sûre,
+    se déplacer en hauteur, puis descendre à la verticale de la cible."""
+    def action():
+        p = bras.pose()
+        zh = max(calib["z_haut"], p["z"])            # on ne redescend jamais pour se déplacer
+        if p["z"] < zh - 0.5:
+            bras.aller(p["x"], p["y"], zh, p["r"], MOVL)       # 1. monter sur place
+        bras.aller(x, y, max(z, zh), r, MOVJ)                  # 2. aller au-dessus de la cible
+        if z < zh - 0.5:
+            bras.aller(x, y, z, r, MOVL)                        # 3. descendre
+    return [(libelle, action)]
+
+
 def etapes_deplacement(depart, arrivee):
     """Prendre la pièce sur `depart` et la poser sur `arrivee`."""
     (xa, ya), (xb, yb) = position_case(depart), position_case(arrivee)
@@ -123,8 +238,7 @@ def etapes_deplacement(depart, arrivee):
                 bras.outil_repos(outil)
         return f
 
-    return [
-        (f"Au-dessus de {nom(depart)}", lambda: bras.aller(xa, ya, zh, r, MOVJ)),
+    return etapes_trajet(xa, ya, zh, r, f"Au-dessus de {nom(depart)}") + [
         ("Descendre", lambda: bras.aller(xa, ya, zp, r, MOVL)),
         (saisir, pause_outil(True)),
         ("Remonter", lambda: bras.aller(xa, ya, zh, r, MOVL)),
@@ -148,22 +262,52 @@ def api(chemin, donnees):
         return {"connecte": bool(bras), "simulation": bool(bras and bras.simulation),
                 "port": bras.port if bras else None, "pose": pose, "calib": calib,
                 "portee": [RAYON_MIN, RAYON_MAX],
+                "suivi": {"actif": suivi["actif"], "bas": suivi["bas"]},
                 "tache": tache, "journal": journal[-60:]}
+
+    if chemin == "/api/suivi":                     # suivi de la souris sur la vue de dessus
+        if "actif" in donnees:
+            if donnees["actif"]:
+                if not bras:
+                    raise ErreurDobot("Dobot non connecté")
+                if tache and not tache["fini"]:
+                    raise ErreurDobot("attends la fin du mouvement en cours")
+                bras.arret.clear()
+                bras.vitesse(min(calib["vitesse"], VITESSE_SUIVI))
+                suivi.update(actif=True, cible=None, demande=None, erreur=None, bas=False, outil=None)
+                noter("Suivi de la souris : activé (clic gauche = descendre, clic droit = monter)")
+            else:
+                arreter_suivi()
+        if suivi["actif"]:
+            if "x" in donnees and "y" in donnees:
+                x, y = float(donnees["x"]), float(donnees["y"])
+                verifier_atteignable(x, y, calib["z_haut"])
+                suivi["cible"] = (x, y)
+            if donnees.get("action") in ("descendre", "monter"):
+                suivi["demande"] = donnees["action"]
+        return {"ok": True, "actif": suivi["actif"], "bas": suivi["bas"]}
 
     if chemin == "/api/ports":
         return {"ports": lister_ports()}
 
     if chemin == "/api/connecter":
+        arreter_suivi()
         if bras:
             bras.fermer()
             bras = None
         port = donnees.get("port") or "simulation"
-        bras = DobotSimule() if port == "simulation" else Dobot(port)
-        bras.vitesse(calib["vitesse"])
+        nouveau = DobotSimule() if port == "simulation" else Dobot(port)
+        try:
+            nouveau.vitesse(calib["vitesse"])
+        except Exception:
+            nouveau.fermer()  # connexion ratée : on libère le port tout de suite
+            raise
+        bras = nouveau
         noter(f"Connecté : {'simulation' if bras.simulation else port}")
         return {"ok": True}
 
     if chemin == "/api/deconnecter":
+        arreter_suivi()
         if bras:
             bras.fermer()
         bras = None
@@ -171,6 +315,7 @@ def api(chemin, donnees):
         return {"ok": True}
 
     if chemin == "/api/stop":
+        arreter_suivi("arrêt d'urgence")
         if bras:
             bras.arreter()
         noter("ARRÊT D'URGENCE", "err")
@@ -183,6 +328,10 @@ def api(chemin, donnees):
         p = bras.pose()
         x, y, z, r = (p[c] + float(donnees.get("d" + c, 0)) for c in "xyzr")
         verifier_atteignable(x, y, z)
+        # Petit pas ou montée/descente : ligne droite. Grand pas horizontal : mouvement articulaire,
+        # car une longue ligne droite peut passer trop près de la base (zone non atteignable).
+        # Flèches / Z / S : déplacement direct en ligne droite, sans monter avant
+        # (la montée automatique est réservée aux « Y aller », positions et coups).
         executer("Déplacement", [("Déplacement", lambda: bras.aller(x, y, z, r, MOVL))])
         return {"ok": True}
 
@@ -191,22 +340,20 @@ def api(chemin, donnees):
             x, y = position_case(donnees["case"])
             z = calib["z_prise"] if donnees.get("hauteur") == "prise" else calib["z_haut"]
             r = calib["r"]
-            libelle = f"Aller à {donnees['case'].upper()}"
+            libelle = "Aller à la défausse" if donnees["case"] == "defausse" else f"Aller à {donnees['case'].upper()}"
         else:
             x, y, z, r = (float(donnees[c]) for c in "xyzr")
             libelle = "Aller à la position"
         verifier_atteignable(x, y, z)
-        executer(libelle, [(libelle, lambda: bras.aller(x, y, z, r, MOVJ))])
+        executer(libelle, etapes_trajet(x, y, z, r, libelle))
         return {"ok": True}
 
     if chemin == "/api/outil":
         actif = bool(donnees.get("actif"))
-        def action():
-            bras.outil(actif, calib["outil"])
-            if not actif:                     # ouverte / relâchée : pompe coupée
-                time.sleep(0.6)
-                bras.outil_repos(calib["outil"])
-        executer("Outil", [("Outil", action)])
+        if suivi["actif"]:                    # pendant le suivi : la boucle s'en charge, sans couper le suivi
+            suivi["outil"] = actif
+            return {"ok": True}
+        executer("Outil", [("Outil", lambda: actionner_outil(actif))])
         return {"ok": True}
 
     if chemin == "/api/origine":
@@ -216,7 +363,7 @@ def api(chemin, donnees):
     if chemin == "/api/calib":                     # enregistre la position actuelle
         nom = donnees["nom"]
         p = bras.pose()
-        if nom in ("A1", "H1", "A8", "defausse"):
+        if nom in ("A1", "H8", "H1", "A8", "defausse"):
             calib[nom] = [p["x"], p["y"]]
             calib["r"] = p["r"]
         elif nom in ("z_prise", "z_haut"):
@@ -225,8 +372,14 @@ def api(chemin, donnees):
             raise ErreurDobot("réglage inconnu : " + nom)
         if nom not in calib["calibres"]:
             calib["calibres"] = calib["calibres"] + [nom]
+        if nom in ("A1", "H8"):
+            coins_depuis_diagonale("A1H8")
+        elif nom in ("H1", "A8"):
+            coins_depuis_diagonale("H1A8")
         sauver_calib()
         noter(f"Calibrage : {nom} = {calib[nom]}")
+        if nom in ("A1", "H8", "H1", "A8"):
+            noter(f"Plateau recalculé : cases de {taille_case():.1f} mm (plateau de {8 * taille_case():.0f} mm)")
         return {"ok": True}
 
     if chemin == "/api/reglages":                  # outil, vitesse
@@ -297,6 +450,7 @@ class Gestionnaire(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     charger_calib()
+    threading.Thread(target=boucle_suivi, daemon=True).start()
     port_web = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
     serveur = ThreadingHTTPServer(("127.0.0.1", port_web), Gestionnaire)
     print(f"MorseN'Chess · Dobot — ouvre http://localhost:{port_web} dans le navigateur (Ctrl+C pour quitter)")
