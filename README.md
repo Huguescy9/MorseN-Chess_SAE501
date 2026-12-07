@@ -42,10 +42,23 @@ Programme dans [`dobot/`](dobot) : un serveur Python et une page web locale.
 1. Brancher le Dobot en USB et l'allumer.
 2. Double-cliquer sur `dobot/LANCER.bat`. Il installe `pyserial` si besoin, lance `serveur.py` et ouvre http://localhost:8000.
 3. Choisir le port du Dobot (ou **Simulation** sans matériel), cliquer sur **Connecter**, puis sur **Origine (Home)**.
-4. Onglet **Pilotage** : calibrer avec l'outil au centre de A1, H1 et A8 (les 61 autres cases sont calculées), puis la défausse, la hauteur de prise et la hauteur sûre. Le calibrage est enregistré dans `dobot/calibration.json`.
+4. Onglet **Pilotage** : calibrer avec l'outil au centre de deux coins opposés, **A1 et H8** (ou H1 et A8). Les deux autres coins sont calculés (le plateau est carré), puis les 64 cases. Régler ensuite la défausse, la hauteur de prise et la hauteur sûre. Le calibrage est enregistré dans `dobot/calibration.json`.
 5. Onglet **Échecs** : jouer un coup, puis **Jouer ce coup avec le Dobot**. Le mode test envoie le bras au-dessus de la case cliquée.
 
-**Sécurité :** bouton **ARRÊT** ou touche `Échap`. Un coup n'est lancé que si toutes ses cases sont à portée du Dobot (environ 120 à 315 mm de son axe). Les cases hors de portée apparaissent en rouge.
+### Pilotage
+
+| Commande | Effet |
+|---|---|
+| Flèches | déplacer l'outil en X / Y (pas de 1 à 100 mm) |
+| `Z` / `S` (ou Page préc. / suiv.) | monter / descendre |
+| `V` | ouvrir / fermer la pince |
+| **Y aller** | envoie l'outil sur un coin calibré ou sur la défausse |
+
+- **Le bras suit la souris** : sur la vue de dessus, le bras suit le pointeur à vitesse réduite. Clic gauche = descendre, clic droit = monter, molette = pince.
+- **Je me tiens** : oriente la vue de dessus selon la place de l'opérateur (derrière, devant, à gauche ou à droite du Dobot).
+- **Trajets sûrs** : pour « Y aller », les positions et les coups, le bras monte d'abord à la hauteur sûre, se déplace, puis redescend. Les longs déplacements se font en mouvement articulaire pour ne pas frôler la base.
+
+**Sécurité :** bouton **ARRÊT** ou touche `Échap`. Un coup n'est lancé que si toutes ses cases sont à portée du Dobot (environ 120 à 315 mm de son axe). Les cases hors de portée apparaissent en rouge. Chaque mouvement est vérifié avant envoi par rapport aux limites des articulations, mesurées sur le vrai bras et plus prudentes que la documentation. Si le Dobot refuse une commande, ses alarmes sont effacées pour qu'il ne reste pas bloqué.
 
 ## Ancienne version (bras à 6 servos)
 
