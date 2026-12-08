@@ -35,6 +35,10 @@ Bouton morse ──► Raspberry Pi (décodage, vérification du coup, écran) �
 - Le coup est vérifié avec les **règles complètes des échecs** (chess.js).
 - Le **Dobot Magician** déplace la pièce avec sa pince pneumatique. Les prises, le roque et la prise en passant sont gérés.
 
+## Application de jeu (écran de la Raspberry Pi)
+
+Programme dans [`application/`](application) : l'application du stand, à l'écran tactile 7". Le visiteur tape ses coups en morse, joue contre un autre visiteur ou contre le robot (4 niveaux), et le Dobot déplace les pièces à chaque coup. Elle tourne en mode kiosque : seul un encadrant peut la quitter. Voir [`application/README.md`](application/README.md).
+
 ## Version Dobot Magician
 
 Programme dans [`dobot/`](dobot) : un serveur Python et une page web locale.
@@ -104,6 +108,7 @@ Conservée dans [`interface/`](interface) et [`servo_test/`](servo_test). C'est 
 | `dobot/serveur.py` | Serveur web local : API de pilotage, calibrage, exécution des coups |
 | `dobot/web/` | Page web : pilotage, vue de dessus, calibrage, partie d'échecs |
 | `dobot/LANCER.bat` | Lancement en double-clic |
+| `application/` | Application de jeu de l'écran tactile : saisie en morse, robot adversaire, mode kiosque, pilotage du Dobot ([détails](application/README.md)) |
 | `interface/` | Ancienne interface : réglage des 6 servos, vue 3D, échecs |
 | `servo_test/servo_test.ino` | Programme Arduino des 6 servos (115200 bauds) |
 | `CONTEXTE.md` | Où en est le projet |

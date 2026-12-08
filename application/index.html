@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MorseN'Chess – prototype de saisie</title>
+<style>
+  :root{
+    --bg:#0a0e17; --s1:#0f1420; --s2:#151c2d; --line:#1f283a; --line2:#2e3851;
+    --txt:#f1f4fa; --mute:#9aa4bb; --acc:#f5a524; --acc2:#ffc861; --ok:#34d399; --err:#f4506a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#03050a;color:var(--txt);
+    font-family:"Segoe UI","DejaVu Sans",system-ui,-apple-system,sans-serif;overflow:hidden;
+    user-select:none;-webkit-user-select:none;touch-action:none;-webkit-font-smoothing:antialiased}
+  /* Scène à la taille de l'écran officiel Raspberry Pi 7" (800x480), mise à l'échelle de la fenêtre */
+  #stage{position:absolute;left:50%;top:50%;width:800px;height:480px;
+    transform-origin:center;background:var(--bg);display:grid;
+    grid-template-columns:346px 454px;grid-template-rows:62px 1fr 100px;
+    grid-template-areas:"head head" "side tree" "side tap"}
+
+  /* --- En-tête --- */
+  header{grid-area:head;display:flex;align-items:center;justify-content:space-between;
+    padding:0 20px;border-bottom:1px solid var(--line);background:#0c111c}
+  .prog{display:flex;align-items:center;gap:4px}
+  .prog i{width:20px;height:4px;border-radius:2px;background:var(--line2);transition:background .3s}
+  .prog i.done{background:var(--ok)} .prog i.now{background:var(--acc);box-shadow:0 0 8px rgba(245,165,36,.55)}
+  .step{margin-left:10px;font-size:11px;color:var(--mute);letter-spacing:.12em;text-transform:uppercase;font-weight:600}
+  .title{font-size:17px;font-weight:700;margin-top:5px;color:var(--txt)}
+  .title b{color:var(--acc2);font-weight:700}
+  #live{position:absolute;bottom:40px;right:12px;z-index:2;font-family:Consolas,"DejaVu Sans Mono",monospace;font-size:24px;letter-spacing:5px;color:var(--acc2);
+    min-width:90px;height:36px;padding:0 12px;border-radius:8px;background:var(--s1);border:1px solid var(--line2);
+    display:flex;align-items:center;justify-content:flex-end;transition:opacity .2s}
+  #live:empty{opacity:0}
+
+  /* --- Schéma morse --- */
+  #treeBox{grid-area:tree;position:relative}
+  #tree{width:100%;height:100%;display:block}
+  #toast{position:absolute;left:50%;bottom:30px;z-index:2;transform:translateX(-50%);
+    padding:9px 16px 9px 14px;border-radius:8px;font-size:13.5px;font-weight:600;width:max-content;max-width:410px;text-align:center;
+    background:var(--s2);border:1px solid var(--line2);border-left-width:4px;color:var(--txt);
+    opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.6)}
+  #toast.show{opacity:1}
+  #toast.err{border-color:var(--err);color:#ffc2cb}
+  #toast.ok{border-color:var(--ok);color:#b9f5dc}
+  #toast.info{border-color:var(--acc);color:#ffe2a8}
+
+  .edge{fill:none;stroke:#3a4762;stroke-width:2.2;stroke-linecap:round;transition:stroke .2s}
+  .edge.lit{stroke:url(#amber);stroke-width:3.2;filter:url(#glow)}
+  .gl .gap{fill:var(--bg)} .gl .g{fill:#8592ad;transition:fill .2s}
+  .gl.lit .g{fill:var(--acc2)}
+  .jn .dot{fill:#4d5b78;transition:fill .2s} .jn.lit .dot{fill:var(--acc2)}
+  .lab .body{fill:url(#nodeG);stroke:#56647f;stroke-width:1.6;transition:all .2s}
+  .lab text{fill:#f4f6fb;font-size:16px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+  .lab.lit .body{fill:#2b1f08;stroke:var(--acc2);stroke-width:2;filter:url(#glow)} .lab.lit text{fill:var(--acc2)}
+  .lab.ok .body{fill:var(--ok);stroke:#8ef0c6;stroke-width:2;filter:url(#glow)} .lab.ok text{fill:#03140c}
+  .lab.bad .body{fill:#2b0d14;stroke:var(--err);stroke-width:2} .lab.bad text{fill:#ff8a9c}
+  .halo{fill:none;stroke:var(--acc2);stroke-width:1.6;opacity:0}
+  .lab.cur > .halo{animation:pulseL 1.4s ease-out infinite}
+  .jn.cur > .halo{animation:pulseJ 1.4s ease-out infinite}
+  @keyframes pulseL{0%{opacity:.9;r:16px}100%{opacity:0;r:28px}}
+  @keyframes pulseJ{0%{opacity:.9;r:4px}100%{opacity:0;r:15px}}
+  #tree.isbad .edge.lit{stroke:var(--err)} #tree.isbad .gl.lit .g{fill:var(--err)}
+  #tree.isbad .jn.lit .dot{fill:var(--err)}
+  #tree.isbad .lab.lit .body{fill:#2b0d14;stroke:var(--err)} #tree.isbad .lab.lit text{fill:#ff8a9c}
+  .root .dot{fill:#7d8aa6}
+  .root text{fill:var(--mute);font-size:10px;font-weight:700;letter-spacing:.18em}
+  .legend text{fill:var(--mute);font-size:11px}
+  .edge.err{stroke:var(--err);stroke-width:2.8;stroke-dasharray:5 5;filter:url(#glow)}
+
+  /* --- Touche morse --- */
+  #tap{grid-area:tap;margin:0 16px 16px;border-radius:12px;position:relative;cursor:pointer;
+    background:linear-gradient(180deg,#182033,#111827);border:1px solid var(--line2);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:16px;
+    transition:transform .08s,border-color .15s,box-shadow .15s}
+  #tap.down{transform:scale(.988);border-color:var(--acc);box-shadow:0 0 0 3px rgba(245,165,36,.18),0 0 22px rgba(245,165,36,.18)}
+  .tapMain{font-size:21px;font-weight:800;letter-spacing:.3em;color:var(--txt)}
+  .tapSub{font-size:12px;color:var(--mute);margin-top:3px}
+  .meter{position:absolute;left:20px;right:20px;bottom:13px;height:4px;border-radius:2px;background:#0a0e17}
+  #fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:linear-gradient(90deg,#d98a1c,var(--acc2))}
+  #mark{position:absolute;left:80%;top:-4px;bottom:-4px;width:2px;border-radius:1px;background:#7d8aa6}
+  .ml{position:absolute;top:-15px;font-size:9.5px;color:var(--mute);letter-spacing:.06em;text-transform:uppercase}
+  #tap.locked{opacity:.4;pointer-events:none}
+
+  /* --- Panneau de droite --- */
+  aside{grid-area:side;border-right:1px solid var(--line);padding:6px 16px 12px;
+    display:flex;flex-direction:column;gap:6px;background:#0c111c}
+  .turn{text-align:center;font-size:13px;color:var(--mute)} .turn b{color:var(--txt);font-weight:700}
+  .slots{display:flex;align-items:center;justify-content:center;gap:6px}
+  .slot{width:34px;height:40px;border-radius:8px;border:1px solid var(--line2);background:var(--s1);
+    display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:var(--mute);transition:all .2s}
+  .slot.filled{color:var(--txt);border-color:#46536f}
+  .slot.active{border-color:var(--acc);box-shadow:0 0 0 3px rgba(245,165,36,.16),0 0 14px rgba(245,165,36,.25)}
+  .arrow{color:#6c7894;font-size:18px;margin:0 4px}
+  .slotLbl{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mute);padding:0 6px;margin-top:-2px}
+  #board{display:block;margin:0 auto;cursor:pointer;touch-action:none}
+  .btns{display:flex;gap:8px;margin-top:auto}
+  .btns button{height:46px}
+  button{flex:1;height:50px;border-radius:10px;border:1px solid var(--line2);background:var(--s2);
+    color:var(--txt);font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.02em;
+    outline:none;transition:transform .08s,background .15s}
+  button:active{transform:scale(.97)}
+  button:focus-visible{box-shadow:0 0 0 2px var(--acc)}
+  button.go{background:var(--ok);border-color:var(--ok);color:#03140c}
+  button:disabled{background:var(--s1);border-color:var(--line);color:#56627e}
+
+  /* --- Bouton menu dans l'en-tête --- */
+  .hr{display:flex;align-items:center;gap:10px}
+  button.ghost{flex:none;height:34px;padding:0 14px;font-size:13px;font-weight:600;background:transparent;border-color:var(--line2);color:var(--mute)}
+
+  /* --- Écrans superposés : menu et fin de partie --- */
+  .overlay{position:absolute;inset:0;z-index:10;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 25%,#172035 0%,#0a0e17 65%)}
+  .overlay.show{display:flex}
+  #end{background:rgba(6,9,15,.86)}
+  .mcard{width:610px;text-align:center}
+  .brand{font-size:34px;font-weight:800;letter-spacing:.01em}
+  .brand span{color:var(--acc2)}
+  .bmorse{font-family:Consolas,"DejaVu Sans Mono",monospace;color:var(--acc);letter-spacing:5px;font-size:13px;margin-top:4px;opacity:.85}
+  .tag{color:var(--mute);font-size:12px;margin-top:6px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+  .modes{display:flex;gap:14px;margin:16px 0 12px}
+  button.mode{flex:1;height:auto;padding:15px 16px;border-radius:14px;text-align:left;display:flex;flex-direction:column;gap:3px;
+    background:var(--s1);border:1.5px solid var(--line2)}
+  button.mode .mi{font-size:24px;color:#6c7894;line-height:1.1;font-family:"Segoe UI Symbol","DejaVu Sans",sans-serif}
+  button.mode b{font-size:16px;margin-top:4px} button.mode small{font-size:12px;color:var(--mute);font-weight:500}
+  button.mode.sel{border-color:var(--acc);background:#1d170a;box-shadow:0 0 0 3px rgba(245,165,36,.14)}
+  button.mode.sel .mi{color:var(--acc2)}
+  #inOpts{display:grid;grid-template-columns:96px 1fr;gap:10px 12px;align-items:center;text-align:left;margin-top:10px}
+  .seg button small{font-weight:500;opacity:.75}
+  #botOpts{display:grid;grid-template-columns:96px 1fr;gap:10px 12px;align-items:center;text-align:left;transition:opacity .2s}
+  #botOpts.off{opacity:.25;pointer-events:none}
+  .lbl{font-size:12px;color:var(--mute);font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .seg{display:flex;gap:6px}
+  .seg button{height:40px;font-size:13.5px;border-radius:9px;background:var(--s1)}
+  .seg button.sel{background:var(--acc);border-color:var(--acc);color:#1a1000}
+  .seg button i{display:inline-block;width:5px;height:5px;border-radius:50%;background:currentColor;margin-left:2px;opacity:.8;vertical-align:middle}
+  button.big{flex:none;width:100%;height:50px;margin-top:16px;font-size:16px}
+  .etitle{font-size:34px;font-weight:800} .etitle.win{color:var(--acc2)}
+  .esub{color:var(--mute);margin-top:6px;font-size:15px}
+  .erow{display:flex;gap:10px;margin-top:24px}
+  #tree.idle .edge,#tree.idle .gl,#tree.idle .node{opacity:.28}
+  #hint{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:2;display:none;
+    padding:14px 20px;border-radius:12px;background:var(--s2);border:1px solid var(--line2);
+    font-size:15px;font-weight:600;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+  #hint.show{display:block} #hint b{color:var(--acc2)} #hint small{display:block;color:var(--mute);font-weight:500;font-size:12.5px;margin-top:4px}
+  .arrowL{display:inline-block;color:var(--acc2);font-size:20px;margin-right:8px;animation:nudge 1.2s ease-in-out infinite}
+  @keyframes nudge{50%{transform:translateX(-6px)}}
+  .chk{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:5px;background:var(--err);color:#fff;
+    font-size:11px;font-weight:800;letter-spacing:.08em;animation:blink 1s ease-in-out infinite}
+  @keyframes blink{50%{opacity:.55}}
+  .ecrown{font-size:54px;line-height:1;color:var(--acc2);font-family:"Segoe UI Symbol","DejaVu Sans",sans-serif;
+    text-shadow:0 0 24px rgba(255,200,97,.45);margin-bottom:6px}
+  .ecrown.lose{color:#6c7894;text-shadow:none}
+  .estats{display:flex;justify-content:center;gap:28px;margin-top:16px;color:var(--mute);font-size:12.5px}
+  .estats b{display:block;color:var(--txt);font-size:20px}
+
+  /* ===== Menu principal et fin de partie (style application) ===== */
+  @font-face{font-family:"Playfair";src:url(assets/PlayfairDisplay.ttf) format("truetype");font-weight:400 900}
+  .overlay{position:absolute;inset:0;z-index:10;display:none;background:none}
+  .overlay.show{display:block}
+  .home-bg{position:absolute;inset:0;background:#0a0e17 url(assets/fond-pieces.jpg) 70% 50%/cover no-repeat;
+    filter:grayscale(1) contrast(1.08) brightness(.82)}
+  .home-bg::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg,#0a0e17 0%,#0a0e17 33%,rgba(10,14,23,.86) 48%,rgba(10,14,23,.2) 76%,rgba(10,14,23,.35) 100%),
+               linear-gradient(0deg,rgba(10,14,23,.75),transparent 35%)}
+  .home-bg.dim{filter:grayscale(1) blur(5px) brightness(.4)}
+  .home-bg.dim::after{background:rgba(10,14,23,.55)}
+  .home-panel{position:absolute;left:46px;top:0;bottom:0;width:344px;display:flex;flex-direction:column;justify-content:center}
+  .logo{font-family:"Playfair",Georgia,"DejaVu Serif",serif;font-size:42px;font-weight:700;line-height:1;color:#f4f1ea}
+  .logo-sub{margin-top:10px;font-size:13px;color:#aeb6c8}
+  .logo-sub::before{content:"";display:inline-block;width:24px;height:1px;background:var(--acc);vertical-align:middle;margin-right:10px}
+  .opts{margin-top:26px;border-top:1px solid rgba(255,255,255,.09)}
+  .opt{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.09);cursor:pointer;transition:opacity .2s}
+  .opt.off{opacity:.3;pointer-events:none}
+  .on{font-size:14px;font-weight:600;color:#eef1f7} .oh{font-size:11.5px;color:#8f99ae;margin-top:2px}
+  .ov{display:flex;align-items:center;gap:2px}
+  .ov span{min-width:104px;text-align:center;font-size:14px;font-weight:600;color:var(--acc2)}
+  button.ar{flex:none;width:30px;height:30px;border-radius:7px;border:none;background:rgba(255,255,255,.07);
+    color:#cfd6e4;font-size:19px;line-height:1;padding:0 0 2px}
+  button.ar:active{background:rgba(255,255,255,.16)}
+  button.play{flex:none;width:100%;height:50px;margin-top:22px;border:none;border-radius:10px;
+    background:var(--acc);color:#1a1000;font-size:16px;font-weight:700;letter-spacing:.02em}
+  button.play:active{transform:scale(.98)}
+  .home-foot{margin-top:16px;font-size:11px;color:#6f7a90}
+  .credit{position:absolute;right:12px;bottom:8px;font-size:9.5px;color:rgba(255,255,255,.42)}
+  .end-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:430px;text-align:center}
+  .end-kicker{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--acc);font-weight:700}
+  .end-title{font-family:"Playfair",Georgia,"DejaVu Serif",serif;font-size:46px;font-weight:700;margin-top:6px;color:#f4f1ea;line-height:1.05}
+  .end-sub{color:#aeb6c8;margin-top:10px;font-size:14px}
+  .end-stats{display:flex;margin-top:24px;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12)}
+  .end-stats div{flex:1;padding:12px 0;font-size:11.5px;color:#8f99ae}
+  .end-stats div+div{border-left:1px solid rgba(255,255,255,.12)}
+  .end-stats b{display:block;font-size:22px;color:#fff;font-weight:700}
+  .end-row{display:flex;gap:10px;margin-top:24px} .end-row button{height:48px;margin-top:0;flex:1}
+  .end-title.win{color:var(--acc2)}
+  button.sec{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);color:#e8ecf4}
+
+  /* ===== Verrouillage par code ===== */
+  button.lockbtn{flex:none;width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;
+    border-radius:8px;background:transparent;border:1px solid var(--line2);color:var(--mute)}
+  button.lockbtn.on{color:var(--acc2);border-color:rgba(245,165,36,.5)}
+  /* Application verrouillée : on joue, mais pas de menu, pas de réglages, pas de sortie */
+  body.locked #btnQuit, body.locked #btnHome{display:none}
+  button.quit{flex:none;height:auto;padding:0;margin-left:14px;border:none;background:none;color:#8f99ae;font-size:11px;text-decoration:underline}
+  .home-lock{position:absolute;top:16px;right:16px;z-index:2;background:rgba(10,14,23,.55)!important}
+  #lock{z-index:20} #pad{z-index:30;background:rgba(4,6,11,.72)}
+  .lock-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:420px;text-align:center}
+  button.lock-big{width:84px;height:84px;margin:0 auto;border-radius:50%;border:1px solid rgba(245,165,36,.55);
+    background:rgba(245,165,36,.08);color:var(--acc2)}
+  button.lock-big svg{width:36px;height:36px}
+  .lock-title{font-family:"Playfair",Georgia,"DejaVu Serif",serif;font-size:36px;font-weight:700;color:#f4f1ea;margin-top:18px}
+  .lock-sub{color:#aeb6c8;margin-top:8px;font-size:14px}
+  .lock-logo{margin-top:28px;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:#6f7a90}
+  .pad-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:296px;padding:20px 22px 18px;
+    border-radius:16px;background:#111827;border:1px solid var(--line2);box-shadow:0 20px 50px rgba(0,0,0,.6);text-align:center}
+  .pad-title{font-size:17px;font-weight:700}
+  #confirm,#robotErr{z-index:30;background:rgba(4,6,11,.72)}
+  #robotErrMsg{color:#ff8a9c}
+  .bras{margin-left:8px;font-size:11.5px;color:var(--mute)} .bras i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
+  button.quit+button.quit{margin-left:10px}
+  .conf-card{width:360px;padding:22px 22px 18px}
+  .conf-text{font-size:13.5px;color:#aeb6c8;margin-top:8px}
+  .conf-row{display:flex;margin-top:20px} .conf-row button{flex:1;height:46px;margin-top:0;font-size:14.5px}
+  .conf-row button+button{margin-left:10px}
+  .pad-msg{font-size:12.5px;color:var(--mute);margin-top:4px;min-height:16px}
+  .pad-msg.err{color:#ff8a9c}
+  .dots{display:flex;justify-content:center;margin:14px 0 16px}
+  .dots i{width:12px;height:12px;margin:0 7px;border-radius:50%;border:1.5px solid #56647f}
+  .dots i.on{background:var(--acc2);border-color:var(--acc2)}
+  .keys{display:flex;flex-wrap:wrap;justify-content:space-between}
+  .keys button{flex:none;width:78px;height:52px;margin-bottom:8px;border-radius:10px;font-size:22px;font-weight:600;
+    background:var(--s2);border:1px solid var(--line2)}
+  .keys button:active{background:#232c42}
+  .keys button.kx{font-size:14px;color:var(--mute)}
+  @keyframes shake{20%,60%{transform:translate(calc(-50% - 9px),-50%)}40%,80%{transform:translate(calc(-50% + 9px),-50%)}}
+  .pad-card.shake{animation:shake .35s}
+</style>
+</head>
+<body>
+<div id="stage">
+  <header>
+    <div>
+      <div class="prog" id="prog"><i></i><i></i><i></i><i></i><span class="step" id="step">Étape 1 sur 4</span></div>
+      <div class="title" id="title">Tape la <b>colonne de départ</b> (lettre A à H)</div>
+    </div>
+    <div class="hr"><div class="slots">
+        <div class="slot" id="s0"></div><div class="slot" id="s1"></div>
+        <div class="arrow">→</div>
+        <div class="slot" id="s2"></div><div class="slot" id="s3"></div>
+      </div><button id="btnMenu" class="ghost">Menu</button><button class="ghost lockbtn" aria-label="Cadenas"></button></div>
+  </header>
+
+  <div id="treeBox">
+    <svg id="tree" viewBox="0 0 454 318"></svg>
+    <div id="live"></div>
+    <div id="hint"><span class="arrowL">←</span>Touche une de <b>tes pièces</b> sur l'échiquier<small>puis tape sa case d'arrivée en morse</small></div>
+    <div id="toast"></div>
+  </div>
+
+  <div id="tap">
+    <div class="tapMain">APPUIE</div>
+    <div class="tapSub">court = point &nbsp;·&nbsp; long = trait</div>
+    <div class="meter"><span class="ml" style="left:0">point</span><span class="ml" style="left:calc(80% + 6px)">trait</span><div id="fill"></div><div id="mark"></div></div>
+  </div>
+
+  <aside>
+    <div class="turn" id="turn"></div>
+    <svg id="board" width="312" height="312" viewBox="0 0 312 312"></svg>
+    <div class="btns">
+      <button id="btnDel">Effacer</button>
+      <button id="btnOk" class="go" disabled>Valider</button>
+    </div>
+  </aside>
+
+  <div id="menu" class="overlay show">
+    <div class="home-bg"></div>
+    <button class="lockbtn home-lock" aria-label="Cadenas"></button>
+    <div class="home-panel">
+      <div class="logo">MorseN’Chess</div>
+      <div class="logo-sub">Les échecs, en code morse</div>
+      <div class="opts" id="opts"></div>
+      <button id="btnStart" class="play">Jouer</button>
+      <div class="home-foot">IUT de La Réunion · Fête de la Science<button id="btnHome" class="quit">Recaler le bras</button><button id="btnQuit" class="quit">Quitter l'application</button></div>
+    </div>
+  </div>
+
+  <div id="end" class="overlay">
+    <div class="home-bg dim"></div>
+    <div class="end-card">
+      <div class="end-kicker" id="endKicker"></div>
+      <div class="end-title" id="endTitle"></div>
+      <div class="end-sub" id="endSub"></div>
+      <div class="end-stats" id="endStats"></div>
+      <div class="end-row"><button id="btnMenu2" class="sec">Menu principal</button><button id="btnAgain" class="play">Rejouer</button></div>
+    </div>
+  </div>
+
+  <div id="confirm" class="overlay">
+    <div class="pad-card conf-card">
+      <div class="pad-title">Retourner au menu ?</div>
+      <div class="conf-text">Êtes-vous sûr ? La partie en cours sera perdue.</div>
+      <div class="conf-row"><button id="confNo" class="sec">Annuler</button><button id="confYes" class="play">Oui, aller au menu</button></div>
+    </div>
+  </div>
+
+  <div id="robotErr" class="overlay">
+    <div class="pad-card conf-card">
+      <div class="pad-title">Le bras n'a pas pu jouer</div>
+      <div class="conf-text" id="robotErrMsg"></div>
+      <div class="conf-text">Encadrant : remets les pièces comme <b>avant</b> le coup puis <b>Réessayer</b>,<br>ou fais le coup <b>à la main</b> puis <b>Continuer</b>.</div>
+      <div class="conf-row"><button id="robotSkip" class="sec">Continuer</button><button id="robotRetry" class="play">Réessayer</button></div>
+    </div>
+  </div>
+
+  <div id="pad" class="overlay">
+    <div class="pad-card" id="padCard">
+      <div class="pad-title" id="padTitle"></div>
+      <div class="pad-msg" id="padMsg"></div>
+      <div class="dots" id="padDots"></div>
+      <div class="keys" id="keys">
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button data-k="x" class="kx">Annuler</button><button data-k="0">0</button><button data-k="del" class="kx">⌫</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== Réglages (modifiables par l'administrateur dans la version finale) =====
+const CODE_ENCADRANT = '4719';   // code à 4 chiffres du mode encadrant (permet de quitter l'application)
+const DEMARRE_VERROUILLE = true;  // au démarrage : verrouillée (on ne peut pas quitter l'application)
+const DOT_MAX = 300;   // ms : appui plus court = point, plus long = trait
+const GAP     = 900;   // ms de pause = fin de la lettre
+const REPLAY  = {dot:140, dash:420, pause:140};
+
+const LETTERS = {A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....'};
+const DIGITS  = {'1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..'};
+// Lettres « de passage » (codes morse valides mais pas des colonnes d'échiquier)
+const GHOSTS  = {'-':'T','..':'I','...':'S','..-':'U','-.':'N','--':'M','-.-':'K'};
+
+const STEPS_FULL = [            // saisie complète : tout le coup en morse
+  {kind:'L', html:'Tape en morse la <b>colonne de départ</b> (lettre A à H)'},
+  {kind:'D', html:'Tape en morse la <b>rangée de départ</b> (chiffre 1 à 8)'},
+  {kind:'L', html:'Tape en morse la <b>colonne d\'arrivée</b> (lettre A à H)'},
+  {kind:'D', html:'Tape en morse la <b>rangée d\'arrivée</b> (chiffre 1 à 8)'},
+];
+const STEPS = [
+  {kind:'L', html:'Touche la <b>pièce</b> que tu veux jouer'},
+  {kind:'L', html:'Touche la <b>pièce</b> que tu veux jouer'},
+  {kind:'L', html:'Tape en morse la <b>colonne d\'arrivée</b> (lettre A à H)'},
+  {kind:'D', html:'Tape en morse la <b>rangée d\'arrivée</b> (chiffre 1 à 8)'},
+];
+
+// ===== Arbre morse : chaque nœud = un préfixe de code =====
+function buildTree(map, ghosts){
+  const nodes = {'':{code:'',children:{}}};
+  for (const [ch, code] of Object.entries(map)){
+    for (let i = 1; i <= code.length; i++){
+      const p = code.slice(0, i);
+      if (!nodes[p]) nodes[p] = {code:p, children:{}};
+      nodes[code.slice(0, i - 1)].children[code[i - 1]] = p;
+    }
+    nodes[code].label = ch;
+  }
+  for (const n of Object.values(nodes)) if (!n.label && ghosts[n.code]) n.ghost = ghosts[n.code];
+  let leaf = 0, depth = 0;
+  (function lay(code, d){
+    const n = nodes[code]; n.d = d; depth = Math.max(depth, d);
+    const kids = ['.', '-'].map(s => n.children[s]).filter(Boolean);
+    if (!kids.length) n.x = leaf++;
+    else { kids.forEach(k => lay(k, d + 1)); n.x = kids.reduce((a, k) => a + nodes[k].x, 0) / kids.length; }
+  })('', 0);
+  return {nodes, leaves:leaf, depth};
+}
+const TREES = {L: buildTree(LETTERS, {}), D: buildTree(DIGITS, {})};
+
+const svg = document.getElementById('tree');
+let tree, kind, elE = {}, elG = {}, elN = {};
+const W = 454, H = 318;
+const P = (t, n) => ({x: t.leaves > 1 ? 40 + n.x / (t.leaves - 1) * (W - 80) : W / 2, y: H - 52 - n.d * (H - 100) / t.depth});
+
+const curve = (a, b) => { const k = (a.y - b.y) * 0.55; return `M${a.x} ${a.y} C${a.x} ${a.y - k} ${b.x} ${b.y + k} ${b.x} ${b.y}`; };
+const glyph = (x, y, sym) => `<circle class="gap" cx="${x}" cy="${y}" r="8"/>` + (sym === '.'
+  ? `<circle class="g" cx="${x}" cy="${y}" r="2.8"/>` : `<rect class="g" x="${x - 5.5}" y="${y - 1.4}" width="11" height="2.8" rx="1.4"/>`);
+
+function drawTree(k, set){
+  const all = k === 'L' ? LETTERS : DIGITS;
+  kind = k; tree = buildTree(Object.fromEntries(Object.entries(all).filter(([ch]) => set.has(ch))), {}); elE = {}; elG = {}; elN = {};
+  const ns = Object.values(tree.nodes), root = P(tree, tree.nodes['']);
+  let s = `<defs>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="#ffffff" opacity=".06"/></pattern>
+    <linearGradient id="amber" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d98a1c"/><stop offset="1" stop-color="#ffcf70"/></linearGradient>
+    <radialGradient id="nodeG" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#26304a"/><stop offset="1" stop-color="#141a2a"/></radialGradient>
+    <radialGradient id="spot" cx=".5" cy=".75" r=".75"><stop offset="0" stop-color="#18213a"/><stop offset="1" stop-color="#0a0e17" stop-opacity="0"/></radialGradient>
+  </defs><rect width="${W}" height="${H}" fill="url(#spot)"/><rect width="${W}" height="${H}" fill="url(#dots)"/>`;
+  for (const n of ns){                                      // liaisons
+    if (!n.code) continue;
+    s += `<path class="edge" data-e="${n.code}" d="${curve(P(tree, tree.nodes[n.code.slice(0, -1)]), P(tree, n))}"/>`;
+  }
+  for (const n of ns){                                      // symbole point / trait sur chaque liaison
+    if (!n.code) continue;
+    const a = P(tree, tree.nodes[n.code.slice(0, -1)]), b = P(tree, n);
+    s += `<g class="gl" data-g="${n.code}">${glyph((a.x + b.x) / 2, (a.y + b.y) / 2, n.code.at(-1))}</g>`;
+  }
+  for (const n of ns){                                      // nœuds
+    const p = P(tree, n);
+    if (!n.code) s += `<g class="node root" data-n=""><circle class="dot" cx="${p.x}" cy="${p.y}" r="4.5"/>
+                         <text x="${p.x}" y="${p.y + 19}" text-anchor="middle">DÉPART</text></g>`;
+    else if (n.label) s += `<g class="node lab" data-n="${n.code}"><circle class="halo" cx="${p.x}" cy="${p.y}" r="16"/>
+                         <circle class="body" cx="${p.x}" cy="${p.y}" r="16"/><text x="${p.x}" y="${p.y + 1}">${n.label}</text></g>`;
+    else s += `<g class="node jn" data-n="${n.code}"><circle class="halo" cx="${p.x}" cy="${p.y}" r="4"/>
+                         <circle class="dot" cx="${p.x}" cy="${p.y}" r="3.5"/></g>`;
+  }
+  s += `<g class="legend"><g class="gl">${glyph(24, H - 12, '.')}</g><text x="38" y="${H - 8.5}">appui court</text>
+        <g class="gl">${glyph(W - 24, H - 12, '-')}</g><text x="${W - 38}" y="${H - 8.5}" text-anchor="end">appui long</text></g>`;
+  s += `<line id="stub" class="edge err" x1="0" y1="0" x2="0" y2="0" style="display:none"/>`;
+  svg.innerHTML = s;
+  svg.querySelectorAll('[data-e]').forEach(e => elE[e.dataset.e] = e);
+  svg.querySelectorAll('[data-g]').forEach(e => elG[e.dataset.g] = e);
+  svg.querySelectorAll('[data-n]').forEach(e => elN[e.dataset.n] = e);
+}
+
+function paint(code, cls = 'lit'){                    // illumine le chemin départ -> code
+  svg.classList.toggle('isbad', cls === 'bad');
+  svg.querySelectorAll('.lit,.cur,.ok,.bad').forEach(e => e.classList.remove('lit', 'cur', 'ok', 'bad'));
+  for (let i = 1; i <= code.length; i++){
+    const c = code.slice(0, i);
+    elE[c]?.classList.add('lit'); elG[c]?.classList.add('lit'); elN[c]?.classList.add('lit');
+  }
+  elN[code]?.classList.add(cls === 'lit' ? 'cur' : cls);
+}
+
+// ===== Son (bip type télégraphe) =====
+let actx, osc;
+function tone(on){
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (on){ osc = actx.createOscillator(); const g = actx.createGain(); g.gain.value = .08;
+      osc.frequency.value = 640; osc.connect(g).connect(actx.destination); osc.start(); }
+    else if (osc){ osc.stop(); osc = null; }
+  }catch(e){}
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ===== État de la saisie =====
+const S = {chars:[], sym:'', t0:0, down:false, gapT:null, locked:false, gameId:0};
+const MODE = {vsBot:false, level:1, color:'w', botColor:'b', fast:true};   // fast = saisie rapide (on touche la pièce)
+const $ = id => document.getElementById(id);
+const fmt = code => code.replace(/\./g, '·').replace(/-/g, '—');
+
+let toastT;
+function toast(msg, cls){ const t = $('toast'); t.textContent = msg; t.className = 'show ' + cls;
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = '', cls === 'err' ? 2600 : 2000); }
+
+function refresh(){
+  const n = S.chars.length;
+  for (let i = 0; i < 4; i++){
+    const el = $('s' + i); el.textContent = S.chars[i] || '';
+    el.className = 'slot' + (S.chars[i] ? ' filled' : '') + (i === n ? ' active' : '');
+  }
+  if (n < 4){
+    $('step').textContent = MODE.fast ? `Étape ${n < 2 ? 1 : n} sur 3` : `Étape ${n + 1} sur 4`;
+    if (S.botThinking){ $('step').textContent = 'Tour du robot'; $('title').innerHTML = 'Le <b>robot</b> réfléchit…'; }
+    else if (S.bad){ $('title').innerHTML = '<b style="color:var(--err)">Coup impossible</b> : ' + (MODE.fast ? 'retape l\'arrivée' : 'recommence ton coup'); }
+    else {
+    $('title').innerHTML = (MODE.fast ? STEPS : STEPS_FULL)[n].html;
+    S.allowed = allowedChars(n);       // choix qui mènent à un coup possible (servent à la vérification)
+    const need = (MODE.fast ? STEPS : STEPS_FULL)[n].kind;    // lettres ou chiffres selon le mode et l'étape
+    if (kind !== need) drawTree(need, new Set(Object.keys(need === 'L' ? LETTERS : DIGITS)));
+    }
+  } else {
+    $('step').textContent = 'Coup complet';
+    const mv = `${S.chars[0]}${S.chars[1]} → ${S.chars[2]}${S.chars[3]}`;
+    $('title').innerHTML = S.bad ? `Coup <b style="color:var(--err)">${mv}</b> refusé : corrige l'arrivée`
+      : S.move ? `Ton coup : <b>${mv}</b>, appuie sur Valider` : `Vérification du coup <b>${mv}</b>…`;
+  }
+  $('live').textContent = fmt(S.sym);
+  const k = MODE.fast ? (n < 2 ? 0 : n - 1) : n;
+  $('prog').querySelectorAll('i').forEach((e, i) => { e.style.display = MODE.fast && i === 3 ? 'none' : '';
+    e.className = i < k ? 'done' : i === k ? 'now' : ''; });
+  const pick = MODE.fast && n < 2;                    // saisie rapide : on attend que la pièce soit touchée
+  svg.classList.toggle('idle', pick); $('hint').classList.toggle('show', pick && !S.botThinking && !S.locked);
+  $('btnOk').disabled = n < 4 || S.locked || !S.move;
+  $('tap').classList.toggle('locked', n >= 4 || pick || S.locked);
+  drawBoard();
+}
+
+// ===== Appui sur la touche morse =====
+let raf;
+function press(){
+  if (S.locked || S.chars.length >= 4 || (MODE.fast && S.chars.length < 2) || S.down || overlayOpen()) return;
+  clearTimeout(S.gapT); S.down = true; S.t0 = performance.now();
+  $('tap').classList.add('down'); tone(true);
+  (function grow(){
+    const dt = performance.now() - S.t0;
+    $('fill').style.width = Math.min(100, dt / (DOT_MAX * 1.25) * 100) + '%';
+    $('live').textContent = fmt(S.sym) + (dt < DOT_MAX ? '·' : '—');
+    if (S.down) raf = requestAnimationFrame(grow);
+  })();
+}
+function release(){
+  if (!S.down) return;
+  S.down = false; cancelAnimationFrame(raf); tone(false);
+  $('tap').classList.remove('down'); $('fill').style.width = '0';
+  const sym = (performance.now() - S.t0) < DOT_MAX ? '.' : '-';
+  const next = S.sym + sym, node = tree.nodes[next];
+  if (!node) return offPath(sym);                     // aucun caractère ne commence ainsi
+  S.sym = next; paint(next); refresh();
+  if (!Object.keys(node.children).length) setTimeout(commit, 250);   // fin de branche : validé tout de suite
+  else S.gapT = setTimeout(commit, GAP);              // sinon on attend la pause
+}
+
+function offPath(sym){
+  const from = P(tree, tree.nodes[S.sym]), dx = sym === '.' ? -34 : 34;
+  const st = $('stub'); st.style.display = '';
+  st.setAttribute('x1', from.x); st.setAttribute('y1', from.y);
+  st.setAttribute('x2', from.x + dx); st.setAttribute('y2', from.y - 40);
+  const what = kind === 'L' ? 'lettre de A à H' : 'chiffre de 1 à 8';
+  toast(`Aucune ${what} ne commence par ${fmt(S.sym + sym)} : recommence`, 'err');
+  failReset();
+}
+
+async function commit(){
+  const node = tree.nodes[S.sym];
+  if (!node || !S.sym) return;
+  if (!node.label){
+    paint(S.sym, 'bad');
+    toast(kind === 'L'
+      ? `${fmt(S.sym)} ne donne aucune lettre de A à H : recommence`
+      : `${fmt(S.sym)} n'est pas un chiffre : un chiffre a toujours 5 signes`, 'err');
+    return failReset();
+  }
+  // Succès : on rejoue la séquence sur l'arbre (lumière + son), puis on passe à la suite
+  S.locked = true; refresh();
+  const code = S.sym;
+  svg.querySelectorAll('.lit,.cur').forEach(e => e.classList.remove('lit', 'cur'));
+  for (let i = 1; i <= code.length; i++){
+    const c = code.slice(0, i), d = code[i - 1] === '.' ? REPLAY.dot : REPLAY.dash;
+    elE[c].classList.add('lit'); elG[c].classList.add('lit'); tone(true);
+    await sleep(d); tone(false); elN[c].classList.add('lit');
+    await sleep(REPLAY.pause);
+  }
+  if (!S.allowed.has(node.label)){                  // lettre/chiffre correct en morse, mais coup impossible
+    paint(code, 'bad');
+    const msg = moveError(S.chars.length, node.label);
+    S.chars.push(node.label); S.sym = ''; S.bad = true; refresh();
+    toast(msg + (MODE.fast ? ' : retape la case d\'arrivée' : ' : recommence ton coup'), 'err');
+    await sleep(3000);
+    S.chars = MODE.fast ? S.chars.slice(0, 2) : []; S.bad = false; S.move = null; S.locked = false; refresh(); paint('');
+    return;
+  }
+  paint(code, 'ok'); toast(`${node.label} ✓`, 'ok');
+  await sleep(550);
+  S.chars.push(node.label); S.sym = ''; S.locked = false;
+  refresh(); paint('');
+  checkStage();
+}
+
+function failReset(){
+  S.locked = true; refresh();
+  setTimeout(() => { S.sym = ''; S.locked = false; $('stub') && ($('stub').style.display = 'none');
+    paint(''); refresh(); }, 1400);
+}
+
+// ===== Boutons =====
+$('btnDel').onclick = () => {
+  if (S.locked) return;
+  clearTimeout(S.gapT);
+  if (S.sym) S.sym = ''; else if (!MODE.fast || S.chars.length > 2) S.chars.pop(); else S.chars = [];
+  S.move = null; S.bad = false;
+  paint(''); refresh();
+};
+$('btnOk').onclick = () => {
+  if (!S.move) return;
+  finishMove(parseSq(S.chars[0] + S.chars[1]), S.move, false);
+};
+
+// ===== Bras robotique (Dobot Magician) : piloté par le serveur local de la Raspberry Pi =====
+const ROBOT = {serveur: location.protocol.indexOf('http') === 0, connecte: false, recale: false};
+async function robotApi(chemin, donnees){
+  const r = await fetch('/api/' + chemin, donnees === undefined ? {} :
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(donnees)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.erreur || 'erreur du serveur');
+  return j;
+}
+async function robotEtat(){
+  if (!ROBOT.serveur) return;
+  try { const e = await robotApi('etat'); ROBOT.connecte = e.connecte; ROBOT.recale = e.recale; }
+  catch (e){ ROBOT.connecte = false; }
+  if (!S.locked) drawBoard();
+}
+function brasHtml(){
+  if (!ROBOT.serveur) return '';
+  const [c, t] = !ROBOT.connecte ? ['#56627f', 'bras non connecté'] : !ROBOT.recale ? ['#f5a524', 'bras à recaler'] : ['#34d399', 'bras prêt'];
+  return `<span class="bras"><i style="background:${c}"></i>${t}</span>`;
+}
+// Ce que le bras doit faire pour un coup : d'abord retirer la pièce prise (défausse),
+// puis déplacer la pièce jouée, puis la tour en cas de roque.
+function robotPlan(st, from, m){
+  const sq = q => sqName(q).toLowerCase(), d = [];
+  if (m.flag === 'ep') d.push([sq({f: m.f, r: from.r}), 'defausse']);
+  else if (st.b[m.r][m.f]) d.push([sq(m), 'defausse']);
+  d.push([sq(from), sq(m)]);
+  if (m.flag === 'roque') d.push([sq({f: 7, r: from.r}), sq({f: 5, r: from.r})]);
+  if (m.flag === 'grand roque') d.push([sq({f: 0, r: from.r}), sq({f: 3, r: from.r})]);
+  return d;
+}
+function robotOccupees(st){                    // cases avec une pièce : le bras tourne sa pince pour les éviter
+  const l = [];
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (st.b[r][f]) l.push(sqName({f, r}).toLowerCase());
+  return l;
+}
+async function robotJoue(plan, libelle, occupees){
+  await robotApi('coup', {deplacements: plan, libelle: libelle, occupees: occupees});
+  for (;;){
+    await sleep(300);
+    const t = (await robotApi('etat')).tache;
+    if (t) $('step').textContent = 'Bras : ' + (t.etapes[Math.min(t.etape, t.etapes.length - 1)] || '');
+    if (t && t.fini){ if (t.erreur) throw new Error(t.erreur); return; }
+  }
+}
+function robotErreur(msg){                       // renvoie 'retry' ou 'skip'
+  $('robotErrMsg').textContent = msg; $('robotErr').classList.add('show');
+  return new Promise(ok => {
+    $('robotRetry').onclick = () => { $('robotErr').classList.remove('show'); ok('retry'); };
+    $('robotSkip').onclick = () => { $('robotErr').classList.remove('show'); ok('skip'); };
+  });
+}
+if (ROBOT.serveur){ robotEtat(); setInterval(robotEtat, 3000); }
+
+// Joue un coup (du visiteur ou du robot), puis passe la main
+async function finishMove(from, m, byBot){
+  const id = S.gameId, p = G.b[from.r][from.f], to = {f: m.f, r: m.r};
+  if (ROBOT.connecte){                            // le vrai bras déplace la pièce avant que le coup soit validé
+    S.locked = true; refresh();
+    $('title').innerHTML = `Le bras joue <b>${sqName(from)} → ${sqName(to)}</b>…`;
+    const plan = robotPlan(G, from, m);
+    for (;;){
+      try { await robotJoue(plan, `Coup ${sqName(from)} → ${sqName(to)}`, robotOccupees(G)); break; }
+      catch (err){ if (await robotErreur(err.message) === 'skip') break; }
+      if (id !== S.gameId) return;
+    }
+    if (id !== S.gameId) return;
+  }
+  const next = apply(G, from.f, from.r, m);
+  let msg = (byBot ? 'Le robot joue ' + pieceName(p, false) : cap(pieceName(p, false))) + ` ${sqName(from)} → ${sqName(to)}`;
+  if (m.flag === 'roque' || m.flag === 'grand roque') msg += ` (${m.flag})`;
+  if (next.captured) msg += ` et prend ${pieceName(next.captured, false)}`;
+  if (next.promo) msg += ROBOT.connecte ? ', devient une dame (remplace le pion à la main)' : ', devient une dame';
+  G = next; S.last = {from, to}; S.plies++; if (next.captured) S.caps++; S.chars = []; S.move = null; S.locked = true; refresh(); paint('');
+  // Version finale : ici le coup est envoyé à l'Arduino, qui fait bouger le bras
+  const chk = inCheck(G, G.turn);
+  if (!hasMoves(G)){ toast(msg, 'ok'); await sleep(1600); if (id === S.gameId) gameOver(chk); return; }
+  toast(msg + (chk ? ' : échec au roi !' : ''), byBot ? 'info' : 'ok');
+  await sleep(byBot ? 1300 : 1500);
+  if (id !== S.gameId) return;
+  S.locked = false; refresh(); paint('');
+  maybeBot();
+}
+
+// Si c'est au robot de jouer : il réfléchit puis joue
+let botTimer;
+function maybeBot(){
+  if (!MODE.vsBot || G.turn !== MODE.botColor || overlayOpen()) return;
+  const id = S.gameId;
+  S.botThinking = true; S.locked = true; refresh();
+  botTimer = setTimeout(async () => {
+    const t0 = performance.now(), mv = botMove(G, MODE.level);
+    await sleep(Math.max(0, 900 - (performance.now() - t0)));    // laisse le temps de voir qu'il réfléchit
+    if (id !== S.gameId) return;
+    S.botThinking = false;
+    finishMove({f: mv.f, r: mv.r}, mv.m, true);
+  }, 50);
+}
+
+function gameOver(chk){
+  const loser = G.turn; let title, sub, win = false;
+  if (!chk){ title = 'Pat'; sub = 'Partie nulle : plus aucun coup possible.'; }
+  else if (MODE.vsBot){ win = loser === MODE.botColor;
+    title = win ? 'Échec et mat !' : 'Le robot gagne'; sub = win ? `Tu as battu le robot, niveau ${LEVELS[MODE.level].name}.` : 'Échec et mat. Retente ta chance !'; }
+  else { win = true; title = `Les ${loser === 'w' ? 'Noirs' : 'Blancs'} gagnent`; sub = 'Échec et mat.'; }
+  $('endTitle').textContent = title; $('endTitle').className = 'end-title' + (win ? ' win' : '');
+  $('endSub').textContent = sub;
+  $('endKicker').textContent = !chk ? 'Partie nulle' : MODE.vsBot ? (win ? 'Victoire' : 'Défaite') : 'Fin de partie';
+  const mins = Math.max(1, Math.round((Date.now() - S.t0Game) / 60000));
+  $('endStats').innerHTML = `<div><b>${Math.ceil(S.plies / 2)}</b>coups</div><div><b>${S.caps}</b>prises</div><div><b>${mins} min</b>de partie</div>`;
+  $('end').classList.add('show');
+}
+
+// ===== Menu : choix du mode, de la difficulté et de la couleur =====
+const overlayOpen = () => ['menu', 'end', 'pad', 'confirm', 'robotErr'].some(id => $(id).classList.contains('show'));
+// Réglages du menu : chaque ligne se change avec ‹ › (ou en touchant la ligne)
+const OPT = [
+  {label:'Adversaire', vals:() => ['Un joueur', 'Le robot'], get:() => MODE.vsBot ? 1 : 0, set:i => MODE.vsBot = !!i,
+   hint:i => i ? 'Il répond à chacun de tes coups' : 'Deux joueurs, chacun son tour'},
+  {label:'Niveau du robot', vals:() => LEVELS.map(L => L.name), get:() => MODE.level, set:i => MODE.level = i, off:() => !MODE.vsBot,
+   hint:i => ['Idéal pour découvrir', 'Fait encore des erreurs', 'Un adversaire solide', 'Calcule 3 coups à l\'avance'][i]},
+  {label:'Tu joues', vals:() => ['Les Blancs', 'Les Noirs', 'Au hasard'], get:() => 'wbr'.indexOf(MODE.color), set:i => MODE.color = 'wbr'[i], off:() => !MODE.vsBot,
+   hint:i => ['Tu commences la partie', 'Le robot commence', 'Tirage au sort'][i]},
+  {label:'Saisie', vals:() => ['Rapide', 'Morse'], get:() => MODE.fast ? 0 : 1, set:i => MODE.fast = !i,
+   hint:i => i ? 'Tout le coup en morse' : 'Touche la pièce, tape l\'arrivée'},
+];
+function renderOpts(){
+  $('opts').innerHTML = OPT.map((o, k) => { const i = o.get();
+    return `<div class="opt${o.off && o.off() ? ' off' : ''}" data-k="${k}">
+      <div><div class="on">${o.label}</div><div class="oh">${o.hint(i)}</div></div>
+      <div class="ov"><button class="ar" data-d="-1">‹</button><span>${o.vals()[i]}</span><button class="ar" data-d="1">›</button></div></div>`; }).join('');
+}
+$('opts').onclick = e => {
+  const row = e.target.closest('.opt'); if (!row || row.classList.contains('off')) return;
+  const o = OPT[+row.dataset.k], b = e.target.closest('.ar'), n = o.vals().length;
+  o.set((o.get() + (b ? +b.dataset.d : 1) + n) % n); renderOpts();
+};
+const initMenu = () => { renderOpts(); setLockIcons(); };
+
+// ===== Verrouillage de l'écran par code (encadrants) =====
+const LOCK = {locked:DEMARRE_VERROUILLE, entry:'', tries:0, until:0};
+const ICON_CLOSED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const ICON_OPEN   = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></svg>';
+function setLockIcons(){
+  document.body.classList.toggle('locked', LOCK.locked);
+  document.querySelectorAll('.lockbtn').forEach(b => { b.innerHTML = LOCK.locked ? ICON_CLOSED : ICON_OPEN; b.classList.toggle('on', LOCK.locked); });
+}
+function renderDots(){ $('padDots').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < LOCK.entry.length ? 'on' : ''}"></i>`).join(''); }
+function padMsg(t, err){ $('padMsg').textContent = t; $('padMsg').className = 'pad-msg' + (err ? ' err' : ''); }
+function openPad(){
+  LOCK.entry = ''; renderDots();
+  $('padTitle').textContent = LOCK.locked ? 'Mode encadrant' : 'Verrouiller l\'application';
+  padMsg('Code encadrant'); $('pad').classList.add('show');
+}
+function padKey(k){
+  if (k === 'x'){ $('pad').classList.remove('show'); return; }
+  const wait = LOCK.until - Date.now();
+  if (wait > 0){ padMsg(`Trop d'essais : attends ${Math.ceil(wait / 1000)} s`, true); return; }
+  if (k === 'del'){ LOCK.entry = LOCK.entry.slice(0, -1); renderDots(); return; }
+  if (LOCK.entry.length >= 4) return;
+  LOCK.entry += k; renderDots();
+  if (LOCK.entry.length === 4) setTimeout(checkCode, 150);
+}
+function checkCode(){
+  if (LOCK.entry === CODE_ENCADRANT){
+    LOCK.tries = 0; LOCK.locked = !LOCK.locked;
+    $('pad').classList.remove('show'); setLockIcons(); renderOpts();
+    toast(LOCK.locked ? 'Application verrouillée : impossible de la quitter' : 'Mode encadrant : le bouton « Quitter l\'application » est disponible', LOCK.locked ? 'info' : 'ok');
+    return;
+  }
+  LOCK.entry = ''; LOCK.tries++; renderDots();
+  const card = $('padCard'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+  if (LOCK.tries >= 3){ LOCK.tries = 0; LOCK.until = Date.now() + 30000; padMsg('Trop d\'essais : attends 30 s', true); }
+  else padMsg('Code incorrect', true);
+}
+document.addEventListener('click', e => { if (e.target.closest('.lockbtn')) openPad(); });
+$('keys').onclick = e => { const b = e.target.closest('button'); if (b) padKey(b.dataset.k); };
+document.addEventListener('contextmenu', e => e.preventDefault());
+$('btnHome').onclick = async () => {
+  if (LOCK.locked) return;
+  if (!ROBOT.serveur){ toast('Le bras se pilote depuis la Raspberry Pi', 'info'); return; }
+  try { await robotApi('origine', {}); toast('Recalage du bras en cours (environ 20 s)', 'info'); }
+  catch (e){ toast('Bras : ' + e.message, 'err'); }
+};
+$('btnQuit').onclick = () => {
+  if (LOCK.locked) return;
+  if (location.protocol.indexOf('http') !== 0){ toast('Le bouton Quitter fonctionne sur la Raspberry Pi', 'info'); return; }
+  fetch('/quit', {method: 'POST'}).catch(() => {});
+};
+// Raccourcis clavier bloqués en mode visiteur (si un clavier est branché)
+addEventListener('keydown', e => {
+  if (!LOCK.locked) return;
+  const k = e.key;
+  if (/^F([1-9]|1[0-2])$/.test(k) || (e.ctrlKey && /^[a-z]$/i.test(k)) || (e.altKey && /Arrow|Home/.test(k))){ e.preventDefault(); e.stopPropagation(); }
+}, true);       // pas de menu clic droit / appui long
+
+
+function startGame(){
+  clearTimeout(botTimer); S.gameId++;
+  const me = MODE.color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : MODE.color;
+  MODE.botColor = me === 'w' ? 'b' : 'w';
+  if (ROBOT.serveur) robotApi('nouvelle_partie', {}).catch(() => {});
+  G = newGame(); Object.assign(S, {chars:[], sym:'', move:null, bad:false, last:null, botThinking:false, locked:false, plies:0, caps:0, t0Game:Date.now()});
+  $('menu').classList.remove('show'); $('end').classList.remove('show');
+  refresh(); paint('');
+  if (MODE.vsBot) toast(`Tu joues les ${me === 'w' ? 'Blancs' : 'Noirs'} contre le robot (${LEVELS[MODE.level].name})`, 'info');
+  maybeBot();
+}
+function openMenu(){ clearTimeout(botTimer); S.gameId++; S.botThinking = false; $('end').classList.remove('show'); $('menu').classList.add('show'); }
+$('btnStart').onclick = startGame;
+$('btnAgain').onclick = startGame;
+$('btnMenu').onclick = () => $('confirm').classList.add('show');      // demande confirmation avant de quitter la partie
+$('confNo').onclick = () => $('confirm').classList.remove('show');
+$('confYes').onclick = () => { $('confirm').classList.remove('show'); openMenu(); };
+$('btnMenu2').onclick = openMenu;
+
+const tap = $('tap');
+tap.addEventListener('pointerdown', e => { tap.setPointerCapture(e.pointerId); press(); });
+tap.addEventListener('pointerup', release);
+tap.addEventListener('pointercancel', release);
+// Clavier pour tester sur PC : Espace = touche morse, Retour = effacer, Entrée = valider
+addEventListener('keydown', e => {
+  if ($('pad').classList.contains('show')){
+    if (/^[0-9]$/.test(e.key)) padKey(e.key); else if (e.key === 'Backspace') padKey('del'); else if (e.key === 'Escape') padKey('x');
+    return;
+  }
+  if (e.code === 'Space'){ e.preventDefault(); if (!e.repeat) press(); }
+  if (e.code === 'Backspace') $('btnDel').click();
+  if (e.code === 'Enter' && !$('btnOk').disabled) $('btnOk').click();
+});
+addEventListener('keyup', e => { if (e.code === 'Space') release(); });
+
+// ===== Règles des échecs : l'application connaît la position de chaque pièce =====
+const FILES = 'ABCDEFGH';
+const parseSq = s => ({f: FILES.indexOf(s[0]), r: Number(s[1]) - 1});
+const sqName = q => FILES[q.f] + (q.r + 1);
+const colorOf = p => p ? (p === p.toUpperCase() ? 'w' : 'b') : null;
+const inside = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
+const KNIGHT = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+const ROOK_D = [[1,0],[-1,0],[0,1],[0,-1]], BISHOP_D = [[1,1],[1,-1],[-1,1],[-1,-1]];
+const NAMES = {P:['pion',0], N:['cavalier',0], B:['fou',0], R:['tour',1], Q:['dame',1], K:['roi',0]};
+const cap = t => t[0].toUpperCase() + t.slice(1);
+function pieceName(p, withColor = true){
+  const [n, fem] = NAMES[p.toUpperCase()];
+  const col = colorOf(p) === 'w' ? (fem ? 'blanche' : 'blanc') : (fem ? 'noire' : 'noir');
+  return (fem ? 'la ' : 'le ') + n + (withColor ? ' ' + col : '');
+}
+
+function newGame(){
+  const b = Array.from({length: 8}, () => Array(8).fill(''));
+  const back = 'RNBQKBNR';
+  for (let f = 0; f < 8; f++){ b[0][f] = back[f]; b[1][f] = 'P'; b[6][f] = 'p'; b[7][f] = back[f].toLowerCase(); }
+  return {b, turn: 'w', castle: {K:1, Q:1, k:1, q:1}, ep: null};
+}
+
+// La case (f,r) est-elle attaquée par la couleur « by » ?
+function attacked(st, f, r, by){
+  const b = st.b, own = t => by === 'w' ? t : t.toLowerCase(), d = by === 'w' ? 1 : -1;
+  for (const df of [-1, 1]) if (inside(f + df, r - d) && b[r - d][f + df] === own('P')) return true;
+  for (const [df, dr] of KNIGHT) if (inside(f + df, r + dr) && b[r + dr][f + df] === own('N')) return true;
+  for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++)
+    if ((df || dr) && inside(f + df, r + dr) && b[r + dr][f + df] === own('K')) return true;
+  for (const [dirs, types] of [[ROOK_D, 'RQ'], [BISHOP_D, 'BQ']])
+    for (const [df, dr] of dirs){
+      let x = f + df, y = r + dr;
+      while (inside(x, y)){
+        const p = b[y][x];
+        if (p){ if (colorOf(p) === by && types.includes(p.toUpperCase())) return true; break; }
+        x += df; y += dr;
+      }
+    }
+  return false;
+}
+function inCheck(st, c){
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++)
+    if (st.b[r][f] === (c === 'w' ? 'K' : 'k')) return attacked(st, f, r, c === 'w' ? 'b' : 'w');
+  return false;
+}
+
+// Déplacements selon la forme de la pièce (sans vérifier l'échec au roi)
+function pseudo(st, f, r){
+  const b = st.b, p = b[r][f]; if (!p) return [];
+  const c = colorOf(p), T = p.toUpperCase(), out = [];
+  const add = (x, y, flag) => { if (!inside(x, y)) return false; const q = b[y][x];
+    if (q && colorOf(q) === c) return false; out.push({f: x, r: y, flag}); return !q; };
+  const slide = dirs => { for (const [df, dr] of dirs){ let x = f + df, y = r + dr; while (add(x, y)){ x += df; y += dr; } } };
+  if (T === 'P'){
+    const d = c === 'w' ? 1 : -1, start = c === 'w' ? 1 : 6;
+    if (inside(f, r + d) && !b[r + d][f]){
+      out.push({f, r: r + d});
+      if (r === start && !b[r + 2 * d][f]) out.push({f, r: r + 2 * d, flag: 'double'});
+    }
+    for (const df of [-1, 1]){
+      const x = f + df, y = r + d; if (!inside(x, y)) continue;
+      if (b[y][x] && colorOf(b[y][x]) !== c) out.push({f: x, r: y});
+      else if (st.ep && st.ep.f === x && st.ep.r === y) out.push({f: x, r: y, flag: 'ep'});
+    }
+  }
+  if (T === 'N') for (const [df, dr] of KNIGHT) add(f + df, r + dr);
+  if (T === 'B') slide(BISHOP_D);
+  if (T === 'R') slide(ROOK_D);
+  if (T === 'Q') slide([...ROOK_D, ...BISHOP_D]);
+  if (T === 'K'){
+    for (const [df, dr] of [...ROOK_D, ...BISHOP_D]) add(f + df, r + dr);
+    const home = c === 'w' ? 0 : 7, opp = c === 'w' ? 'b' : 'w', R = c === 'w' ? 'R' : 'r';
+    if (r === home && f === 4 && !inCheck(st, c)){
+      if (st.castle[c === 'w' ? 'K' : 'k'] && !b[home][5] && !b[home][6] && b[home][7] === R
+          && !attacked(st, 5, home, opp) && !attacked(st, 6, home, opp)) out.push({f: 6, r: home, flag: 'roque'});
+      if (st.castle[c === 'w' ? 'Q' : 'q'] && !b[home][3] && !b[home][2] && !b[home][1] && b[home][0] === R
+          && !attacked(st, 3, home, opp) && !attacked(st, 2, home, opp)) out.push({f: 2, r: home, flag: 'grand roque'});
+    }
+  }
+  return out;
+}
+
+// Joue le coup et renvoie la nouvelle position
+function apply(st, f, r, m){
+  const b = st.b.map(row => row.slice()), p = b[r][f], c = colorOf(p), T = p.toUpperCase();
+  const captured = m.flag === 'ep' ? b[r][m.f] : b[m.r][m.f];
+  if (m.flag === 'ep') b[r][m.f] = '';
+  b[m.r][m.f] = p; b[r][f] = '';
+  const promo = T === 'P' && (m.r === 7 || m.r === 0);
+  if (promo) b[m.r][m.f] = c === 'w' ? 'Q' : 'q';
+  if (m.flag === 'roque'){ b[r][5] = b[r][7]; b[r][7] = ''; }
+  if (m.flag === 'grand roque'){ b[r][3] = b[r][0]; b[r][0] = ''; }
+  const castle = {...st.castle};
+  if (T === 'K'){ if (c === 'w') castle.K = castle.Q = 0; else castle.k = castle.q = 0; }
+  for (const [x, y] of [[f, r], [m.f, m.r]]){
+    if (x === 0 && y === 0) castle.Q = 0; if (x === 7 && y === 0) castle.K = 0;
+    if (x === 0 && y === 7) castle.q = 0; if (x === 7 && y === 7) castle.k = 0;
+  }
+  return {b, turn: c === 'w' ? 'b' : 'w', castle, ep: m.flag === 'double' ? {f, r: (r + m.r) / 2} : null, captured, promo};
+}
+
+function legal(st, f, r){
+  const p = st.b[r][f];
+  if (!p || colorOf(p) !== st.turn) return [];
+  return pseudo(st, f, r).filter(m => !inCheck(apply(st, f, r, m), st.turn));
+}
+function hasMoves(st){
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (legal(st, f, r).length) return true;
+  return false;
+}
+
+// Problème avec la case de départ choisie ?
+function fromError(st, q){
+  const p = st.b[q.r][q.f], who = st.turn === 'w' ? 'Blancs' : 'Noirs';
+  if (!p) return `Il n'y a aucune pièce en ${sqName(q)}`;
+  if (colorOf(p) !== st.turn) return `${cap(pieceName(p))} n'est pas à toi : c'est aux ${who} de jouer`;
+  if (!legal(st, q.f, q.r).length) return inCheck(st, st.turn)
+    ? `Ton roi est en échec : ${pieceName(p, false)} en ${sqName(q)} ne peut pas le sauver`
+    : `${cap(pieceName(p, false))} en ${sqName(q)} ne peut pas bouger pour l'instant`;
+  return null;
+}
+
+// Pourquoi ce coup est-il impossible ? (explication pour le visiteur)
+function why(st, from, to){
+  const b = st.b, p = b[from.r][from.f], c = colorOf(p), T = p.toUpperCase(), q = b[to.r][to.f];
+  const df = to.f - from.f, dr = to.r - from.r, adf = Math.abs(df), adr = Math.abs(dr);
+  if (!df && !dr) return 'Départ et arrivée identiques : choisis une autre case';
+  if (q && colorOf(q) === c) return `Tu ne peux pas prendre ta propre pièce en ${sqName(to)}`;
+  if (T === 'R' && df && dr) return 'La tour se déplace en ligne droite, jamais en diagonale';
+  if (T === 'B' && adf !== adr) return 'Le fou se déplace seulement en diagonale';
+  if (T === 'Q' && df && dr && adf !== adr) return 'La dame va en ligne droite ou en diagonale, pas en L';
+  if (T === 'N' && !((adf === 1 && adr === 2) || (adf === 2 && adr === 1)))
+    return 'Le cavalier se déplace en L : 2 cases, puis 1 sur le côté';
+  if (T === 'K' && (adf > 1 || adr > 1))
+    return (adr === 0 && adf === 2) ? 'Le roque n\'est pas possible maintenant' : 'Le roi avance d\'une seule case';
+  if (T === 'P'){
+    const d = c === 'w' ? 1 : -1, start = c === 'w' ? 1 : 6;
+    if (dr * d <= 0) return 'Le pion ne recule jamais';
+    if (df === 0){
+      if (q) return `La case ${sqName(to)} est occupée : le pion ne prend pas tout droit`;
+      if (adr === 2 && from.r !== start) return 'Le pion n\'avance de 2 cases que depuis sa case de départ';
+      if (adr > 2) return 'Le pion avance d\'une case (ou 2 au premier coup)';
+    } else if (adf === 1 && adr === 1){
+      if (!q) return 'Le pion ne va en diagonale que pour prendre une pièce';
+    } else return 'Le pion avance tout droit et prend en diagonale';
+  }
+  // Forme correcte : une pièce bloque-t-elle le chemin ?
+  if ('RBQP'.includes(T) && Math.max(adf, adr) > 1){
+    const sx = Math.sign(df), sy = Math.sign(dr);
+    for (let x = from.f + sx, y = from.r + sy; x !== to.f || y !== to.r; x += sx, y += sy)
+      if (b[y][x]) return `Une pièce bloque le chemin ${T === 'P' ? 'du pion' : 'de ' + pieceName(p, false)}`;
+  }
+  return 'Coup interdit : ton roi serait en échec';
+}
+
+// ===== Robot adversaire : recherche alpha-bêta + tables de position =====
+const VAL = {P:100, N:320, B:330, R:500, Q:900, K:0};
+const PST = {   // bonus par case, vu des Blancs (rangée 8 en premier)
+  P:[0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+  N:[-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+  B:[-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+  R:[0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
+  Q:[-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+  K:[-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
+};
+const LEVELS = [
+  {name:'Débutant',  depth:1, noise:220},
+  {name:'Facile',    depth:1, noise:45},
+  {name:'Moyen',     depth:2, noise:12},
+  {name:'Difficile', depth:3, noise:0},
+];
+function evaluate(st){                       // score pour le camp qui doit jouer
+  let sc = 0;
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++){
+    const p = st.b[r][f]; if (!p) continue; const T = p.toUpperCase();
+    if (p === T) sc += VAL[T] + PST[T][(7 - r) * 8 + f]; else sc -= VAL[T] + PST[T][r * 8 + f];
+  }
+  return st.turn === 'w' ? sc : -sc;
+}
+function allMoves(st){                       // coups légaux, les prises d'abord
+  const out = [];
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++){
+    const ms = legal(st, f, r); if (!ms.length) continue;
+    const T = st.b[r][f].toUpperCase();
+    for (const m of ms){
+      const q = m.flag === 'ep' ? 'P' : st.b[m.r][m.f];
+      let o = q ? 1000 + 10 * VAL[q.toUpperCase()] - VAL[T] / 10 : 0;
+      if (T === 'P' && (m.r === 7 || m.r === 0)) o += 800;
+      out.push({f, r, m, o});
+    }
+  }
+  return out.sort((a, b) => b.o - a.o);
+}
+function quiesce(st, alpha, beta, qd){       // on termine les échanges de pièces avant d'évaluer
+  const stand = evaluate(st);
+  if (stand >= beta || qd >= 4) return stand;
+  if (stand > alpha) alpha = stand;
+  for (const mv of allMoves(st)){
+    if (mv.o < 500) break;
+    const v = -quiesce(apply(st, mv.f, mv.r, mv.m), -beta, -alpha, qd + 1);
+    if (v >= beta) return v;
+    if (v > alpha) alpha = v;
+  }
+  return alpha;
+}
+function search(st, depth, alpha, beta, ply){
+  const moves = allMoves(st);
+  if (!moves.length) return inCheck(st, st.turn) ? -100000 + ply : 0;   // mat ou pat
+  if (depth === 0) return quiesce(st, alpha, beta, 0);
+  for (const mv of moves){
+    const v = -search(apply(st, mv.f, mv.r, mv.m), depth - 1, -beta, -alpha, ply + 1);
+    if (v >= beta) return v;
+    if (v > alpha) alpha = v;
+  }
+  return alpha;
+}
+function botMove(st, lvl){                    // le bruit rend les niveaux faciles imparfaits
+  const L = LEVELS[lvl]; let best = null, bestV = -Infinity;
+  for (const mv of allMoves(st)){
+    const child = apply(st, mv.f, mv.r, mv.m);
+    let v = L.noise ? -search(child, L.depth - 1, -Infinity, Infinity, 1) + (Math.random() * 2 - 1) * L.noise
+                    : -search(child, L.depth - 1, -Infinity, -bestV, 1);
+    if (v > bestV){ bestV = v; best = mv; }
+  }
+  return best;
+}
+
+// Caractères possibles à l'étape n, d'après la vraie position (seuls ceux-là apparaissent dans l'arbre)
+function allowedChars(n){
+  const ch = S.chars, movable = [];
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (legal(G, f, r).length) movable.push({f, r});
+  if (n === 0) return new Set(movable.map(q => FILES[q.f]));
+  if (n === 1) return new Set(movable.filter(q => FILES[q.f] === ch[0]).map(q => String(q.r + 1)));
+  const from = parseSq(ch[0] + ch[1]), dests = legal(G, from.f, from.r);
+  if (n === 2) return new Set(dests.map(m => FILES[m.f]));
+  return new Set(dests.filter(m => FILES[m.f] === ch[2]).map(m => String(m.r + 1)));
+}
+// Explication quand la lettre/le chiffre tapé ne mène à aucun coup possible
+function moveError(n, c){
+  const ch = S.chars;
+  if (n === 0){
+    const f = FILES.indexOf(c), mine = [0,1,2,3,4,5,6,7].some(r => colorOf(G.b[r][f]) === G.turn);
+    return mine ? `Aucune de tes pièces de la colonne ${c} ne peut bouger` : `Tu n'as aucune pièce dans la colonne ${c}`;
+  }
+  if (n === 1) return fromError(G, parseSq(ch[0] + c));
+  const from = parseSq(ch[0] + ch[1]), p = G.b[from.r][from.f];
+  if (n === 2) return `${cap(pieceName(p, false))} en ${sqName(from)} ne peut pas aller en colonne ${c}`;
+  return why(G, from, parseSq(ch[2] + c));
+}
+
+let G = newGame();
+
+// Vérifie la case de départ (après 2 caractères) puis le coup entier (après 4)
+function checkStage(){
+  const n = S.chars.length;
+  if (n === 2 && !MODE.fast){
+    const from = parseSq(S.chars[0] + S.chars[1]);
+    toast(`${cap(pieceName(G.b[from.r][from.f], false))} en ${sqName(from)} : tape sa case d'arrivée`, 'info');
+  }
+  if (n === 4){
+    const from = parseSq(S.chars[0] + S.chars[1]), to = parseSq(S.chars[2] + S.chars[3]);
+    const m = legal(G, from.f, from.r).find(m => m.f === to.f && m.r === to.r);
+    if (!m){ S.bad = true; return reject(why(G, from, to), 2); }
+    S.move = m; refresh(); toast('Coup possible : appuie sur Valider', 'ok');
+  }
+}
+function reject(msg, keep){
+  S.locked = true; refresh(); toast(msg, 'err');
+  setTimeout(() => { S.chars = S.chars.slice(0, keep); S.bad = false; S.move = null; S.locked = false; refresh(); }, 2600);
+}
+
+// ===== Mini échiquier : la vraie position + les cases possibles =====
+const BC = 37, BO = 16;          // taille d'une case et marge des chiffres (échiquier tactile)
+$('board').addEventListener('pointerdown', e => {
+  if (!MODE.fast || S.locked || S.sym || overlayOpen()) return;
+  const rc = $('board').getBoundingClientRect();
+  const x = (e.clientX - rc.left) / rc.width * 312, y = (e.clientY - rc.top) / rc.height * 312;
+  const f = Math.floor((x - BO) / BC), r = 7 - Math.floor(y / BC);
+  if (!inside(f, r)) return;
+  const q = {f, r}, err = fromError(G, q);
+  if (err){ toast(err, 'err'); return; }
+  clearTimeout(S.gapT);
+  S.chars = [FILES[f], String(r + 1)]; S.move = null; S.bad = false;
+  paint(''); refresh();
+  toast(`${cap(pieceName(G.b[r][f], false))} en ${sqName(q)} : tape sa case d'arrivée en morse`, 'info');
+});
+const SOLID = {K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟'};
+function drawBoard(){
+  const c = BC, o = BO;
+  const [f1, r1, f2, r2] = S.chars;
+  const from = f1 && r1 ? parseSq(f1 + r1) : null, to = f2 && r2 ? parseSq(f2 + r2) : null;
+  const dests = from && !S.bad ? legal(G, from.f, from.r) : [];
+  let s = '<defs><radialGradient id="chk"><stop offset="0" stop-color="#ff2d4a"/><stop offset=".6" stop-color="#ff2d4a" stop-opacity=".75"/><stop offset="1" stop-color="#ff2d4a" stop-opacity="0"/></radialGradient></defs>';
+  let checkSq = null;
+  if (inCheck(G, G.turn)) for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (G.b[r][f] === (G.turn === 'w' ? 'K' : 'k')) checkSq = {f, r};
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++){
+    const x = o + f * c, y = (7 - r) * c, F = FILES[f];
+    s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="${(f + r) % 2 ? '#c3cadb' : '#76819f'}"/>`;
+    let ov = null;
+    if (F === f1 && !r1) ov = S.bad ? 'rgba(255,75,92,.55)' : 'rgba(255,178,30,.35)';
+    if (from && from.f === f && from.r === r) ov = 'rgba(255,178,30,.85)';
+    if (F === f2 && !r2) ov = S.bad ? 'rgba(255,75,92,.55)' : 'rgba(56,217,138,.35)';
+    if (to && to.f === f && to.r === r) ov = S.bad ? 'rgba(255,75,92,.85)' : 'rgba(56,217,138,.85)';
+    if (!ov && !from && S.last && ((S.last.from.f === f && S.last.from.r === r) || (S.last.to.f === f && S.last.to.r === r))) ov = 'rgba(245,165,36,.32)';
+    if (checkSq && checkSq.f === f && checkSq.r === r) s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="url(#chk)"/>`;
+    if (ov) s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="${ov}"/>`;
+    const p = G.b[r][f];
+    if (p) s += colorOf(p) === 'w'
+      ? `<text x="${x + c / 2}" y="${y + c / 2 + 1}" font-size="31" font-family="Segoe UI Symbol, DejaVu Sans, Noto Sans Symbols2, FreeSerif, serif" text-anchor="middle" dominant-baseline="central" fill="#fbfaf6" stroke="#1d2233" stroke-width="1" paint-order="stroke">${SOLID[p]}&#xFE0E;</text>`
+      : `<text x="${x + c / 2}" y="${y + c / 2 + 1}" font-size="31" font-family="Segoe UI Symbol, DejaVu Sans, Noto Sans Symbols2, FreeSerif, serif" text-anchor="middle" dominant-baseline="central" fill="#121620" stroke="#e9edf6" stroke-width=".5" paint-order="stroke">${SOLID[p.toUpperCase()]}&#xFE0E;</text>`;
+  }
+  if (S.chars.length < 4) for (const m of dests){
+    const x = o + m.f * c + c / 2, y = (7 - m.r) * c + c / 2;
+    s += G.b[m.r][m.f]
+      ? `<circle cx="${x}" cy="${y}" r="15" fill="none" stroke="#1f9e5e" stroke-width="3"/>`
+      : `<circle cx="${x}" cy="${y}" r="6" fill="#1f9e5e"/>`;
+  }
+  for (let i = 0; i < 8; i++){
+    s += `<text x="${o + i * c + c / 2}" y="${8 * c + 13}" font-size="10" fill="#8e98b4" text-anchor="middle">${FILES[i]}</text>`;
+    s += `<text x="7" y="${(7 - i) * c + c / 2 + 4}" font-size="10" fill="#8e98b4" text-anchor="middle">${i + 1}</text>`;
+  }
+  if (from && to){
+    const col = S.bad ? '#ff4b5c' : '#38d98a';
+    const X = q => o + q.f * c + c / 2, Y = q => (7 - q.r) * c + c / 2;
+    s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker></defs>
+          <line x1="${X(from)}" y1="${Y(from)}" x2="${X(to)}" y2="${Y(to)}" stroke="${col}" stroke-width="5" stroke-linecap="round" marker-end="url(#ah)" opacity=".9"/>`;
+  }
+  $('board').innerHTML = s;
+  const who = G.turn === 'w' ? 'Blancs' : 'Noirs';
+  $('turn').innerHTML = (!MODE.vsBot ? `Aux <b>${who}</b> de jouer`
+    : G.turn === MODE.botColor ? `Au <b>robot</b> de jouer (${who})` : `À <b>toi</b> de jouer (${who})`)
+    + (checkSq ? ' <span class="chk">ÉCHEC !</span>' : '') + brasHtml();
+}
+
+// ===== Mise à l'échelle de la scène 800x480 =====
+function fit(){ const k = Math.min(innerWidth / 800, innerHeight / 480);
+  $('stage').style.transform = `translate(-50%,-50%) scale(${k})`; }
+addEventListener('resize', fit); fit();
+initMenu(); refresh();
+</script>
+</body>
+</html>
