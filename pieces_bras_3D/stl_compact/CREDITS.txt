@@ -1,0 +1,6 @@
+Crédits
+
+Dérivé de « Organic Chess Set » par NTX9 (Thingiverse, thing:3547967),
+licence Creative Commons BY-NC-SA 4.0.
+Modifications : mise à l'échelle, pieds tassés en hauteur, ajout d'une tige de préhension
+pour bras robotisé (SAE501 MorseN'Chess, IUT de La Réunion).

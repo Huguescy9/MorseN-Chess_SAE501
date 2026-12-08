@@ -87,10 +87,10 @@ Toucher une butée bloque le Dobot : il refuse ensuite tout mouvement. Il faut a
 
 ## Ancienne version (bras à 6 servos)
 
-Conservée dans [`interface/`](interface) et [`servo_test/`](servo_test). C'est une interface web (Web Serial, vue 3D three.js) qui pilote un Arduino Uno.
+Conservée dans [`interface-V0/`](interface-V0) et [`servo_test/`](servo_test). C'est une interface web (Web Serial, vue 3D three.js) qui pilote un Arduino Uno.
 
 1. Téléverser `servo_test/servo_test.ino` sur l'Arduino Uno.
-2. Ouvrir `interface/index.html` dans Chrome ou Edge, puis cliquer sur **Connecter**. Sans bras, l'interface fonctionne en simulation 3D.
+2. Ouvrir `interface-V0/index.html` dans Chrome ou Edge, puis cliquer sur **Connecter**. Sans bras, l'interface fonctionne en simulation 3D.
 
 | Commande série | Effet |
 |---|---|
@@ -109,7 +109,7 @@ Conservée dans [`interface/`](interface) et [`servo_test/`](servo_test). C'est 
 | `dobot/web/` | Page web : pilotage, vue de dessus, calibrage, partie d'échecs |
 | `dobot/LANCER.bat` | Lancement en double-clic |
 | `application/` | Application de jeu de l'écran tactile : saisie en morse, robot adversaire, mode kiosque, pilotage du Dobot ([détails](application/README.md)) |
-| `interface/` | Ancienne interface : réglage des 6 servos, vue 3D, échecs |
+| `interface-V0/` | Ancienne interface : réglage des 6 servos, vue 3D, échecs |
 | `servo_test/servo_test.ino` | Programme Arduino des 6 servos (115200 bauds) |
 | `CONTEXTE.md` | Où en est le projet |
 | `docs/` | Captures d'écran du README |

@@ -68,6 +68,6 @@ Le logiciel du constructeur (DobotStudio / DobotLab) peut servir pour des essais
 - Portée minimale réelle du Dobot ?
 
 ## L'ancien travail (conservé)
-- `interface/` : l'interface web de l'ancien bras (réglage des servos, vue 3D, échecs). Elle sert de base visuelle à la nouvelle.
+- `interface-V0/` : l'interface web de l'ancien bras (réglage des servos, vue 3D, échecs). Elle sert de base visuelle à la nouvelle.
 - `servo_test/servo_test.ino` : le programme Arduino des 6 servos. Il n'est plus utilisé.
 - Dépôt GitHub : https://github.com/Huguescy9/MorseN-Chess_SAE501
