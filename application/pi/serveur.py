@@ -240,6 +240,8 @@ def executer(libelle, etapes):
             tache["etape"] = len(etapes)
             noter("{} : terminé".format(libelle))
         except Interrompu:
+            if hasattr(bras, "debloquer"):      # un ordre a pu partir juste après l'arrêt : on vide la file une 2e fois
+                bras.debloquer()
             tache["erreur"] = "arrêt d'urgence"
             noter("{} : interrompu par l'arrêt d'urgence".format(libelle), "err")
         except Exception as e:
@@ -388,6 +390,7 @@ def api(chemin, donnees):
     if chemin == "/api/origine":
         def origine():
             global recale
+            recale = False                      # un recalage interrompu ne compte pas
             bras.origine()
             recale = True
         executer("Recalage du bras", [("Recalage du Dobot (~20 s)", origine)])
