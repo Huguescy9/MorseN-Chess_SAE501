@@ -39,14 +39,14 @@ Bouton morse ──► Raspberry Pi (décodage, vérification du coup, écran) �
 
 Programme dans [`application/`](application) : l'application du stand, à l'écran tactile 7". Le visiteur tape ses coups en morse, joue contre un autre visiteur ou contre le robot (4 niveaux), et le Dobot déplace les pièces à chaque coup. Elle tourne en mode kiosque : seul un encadrant peut la quitter. Voir [`application/README.md`](application/README.md).
 
-## Version Dobot Magician
+## Régler le bras
 
-Programme dans [`dobot/`](dobot) : un serveur Python et une page web locale.
+Tout passe par [`application/`](application) : un seul serveur sert le jeu et une page de réglages, avec une seule connexion au Dobot.
 
-1. Brancher le Dobot en USB et l'allumer.
-2. Double-cliquer sur `dobot/LANCER.bat`. Il installe `pyserial` si besoin, lance `serveur.py` et ouvre http://localhost:8000.
-3. Choisir le port du Dobot (ou **Simulation** sans matériel), cliquer sur **Connecter**, puis sur **Origine (Home)**.
-4. Onglet **Pilotage** : calibrer avec l'outil au centre de deux coins opposés, **A1 et H8** (ou H1 et A8). Les deux autres coins sont calculés (le plateau est carré), puis les 64 cases. Régler ensuite la défausse, la hauteur de prise et la hauteur sûre. Le calibrage est enregistré dans `dobot/calibration.json`.
+1. Brancher le Dobot en USB et l'allumer, **bras levé** (voir plus bas).
+2. Double-cliquer sur `application/LANCER_PC.bat`. Il installe `pyserial` si besoin, lance le serveur et ouvre http://127.0.0.1:8080. Le Dobot est détecté tout seul.
+3. Dans le menu : cadenas, code encadrant, puis **Réglages du bras**. Cliquer sur **Recaler (Origine)**, à faire une fois après chaque allumage.
+4. Onglet **Pilotage** : calibrer avec l'outil au centre de deux coins opposés, **A1 et H8** (ou H1 et A8). Les deux autres coins sont calculés (le plateau est carré), puis les 64 cases. Régler ensuite la défausse, la hauteur de prise et la hauteur sûre. Le calibrage est enregistré dans `application/pi/calibration.json`.
 5. Onglet **Échecs** : jouer un coup, puis **Jouer ce coup avec le Dobot**. Le mode test envoie le bras au-dessus de la case cliquée.
 
 ### Pilotage
@@ -64,13 +64,13 @@ Programme dans [`dobot/`](dobot) : un serveur Python et une page web locale.
 
 ### Plateau
 
-Le plus grand plateau atteignable, mesuré sur le vrai bras avec la pince, fait **17,6 cm de côté (cases de 22 mm)** :
+Le plateau fait **17,6 cm de côté (cases de 22 mm)**. Position mesurée avec la pince et une pièce, sur le plateau en taille réelle :
 
-- bord des cases côté robot à **14,5 cm** de l'axe du Dobot, bord éloigné à 32,2 cm ;
-- centré sur l'axe du bras (8,8 cm de chaque côté) ;
-- centres des coins : A1 (156,5 ; 77), H1 (156,5 ; −77), A8 (310,5 ; 77), H8 (310,5 ; −77), en mm.
+- bord des cases côté robot à environ **13,8 cm** de l'axe du Dobot ;
+- centres des coins : A1 (151,5 ; 79), H1 (148 ; −73,4), A8 (303,9 ; 75,5), H8 (300,4 ; −76,9) ; plateau tourné de 1,3° dans le sens horaire, en mm ;
+- hauteur de prise : **Z = −8** (le bras ne descend pas plus bas pendant un coup) ; hauteur de passage : Z = 30.
 
-Ce placement a été vérifié sur le bras aux 4 coins, à la hauteur de prise (Z = −40) et à la hauteur sûre (Z = +20). Seul le centre des cases compte : le cadre du plateau peut dépasser, s'il ne touche pas le socle.
+Les pièces font 33 mm de haut : la hauteur de passage doit dépasser la hauteur de prise d'au moins 36 mm. Au-dessus de C1, D1, E1 et F1, trop près de la base, le bras finit de monter en s'écartant de quelques mm vers l'avant. Seul le centre des cases compte : le cadre du plateau peut dépasser, s'il ne touche pas le socle.
 
 **Limites mesurées** (bras arrière J2 : 0° = vertical ; avant-bras J3 : 0° = horizontal) :
 
@@ -81,7 +81,9 @@ Ce placement a été vérifié sur le bras aux 4 coins, à la hauteur de prise (
 | J3 max (avant-bras vers le bas, près de la base) | ≈ 87° | 85° |
 | Ouverture J3 − J2 (loin et bas) | ≈ −55° | −50° |
 
-Toucher une butée bloque le Dobot : il refuse ensuite tout mouvement. Il faut alors l'éteindre, le rallumer et refaire **Origine (Home)**.
+Toucher une butée bloque le Dobot : il refuse ensuite tout mouvement. Il faut alors l'éteindre, le rallumer et refaire **Recaler (Origine)**.
+
+**Allumage :** allumer le Dobot avec le bras **levé et écarté de la base**. Le programme fait monter le bras à la verticale avant chaque recalage, mais si le bras est collé à la base il ne peut pas monter, et en tournant il peut taper le socle.
 
 **Sécurité :** bouton **ARRÊT** ou touche `Échap`. Un coup n'est lancé que si toutes ses cases sont à portée du Dobot (environ 120 à 335 mm de son axe, selon la hauteur). Les cases hors de portée apparaissent en rouge. Chaque mouvement est vérifié avant envoi par rapport aux limites des articulations, mesurées sur le vrai bras et plus prudentes que la documentation. Si le Dobot refuse une commande, ses alarmes sont effacées pour qu'il ne reste pas bloqué.
 
@@ -104,11 +106,7 @@ Conservée dans [`interface-V0/`](interface-V0) et [`servo_test/`](servo_test). 
 
 | Fichier | Rôle |
 |---|---|
-| `dobot/dobot.py` | Communication USB avec le Dobot (protocole série officiel) et Dobot simulé |
-| `dobot/serveur.py` | Serveur web local : API de pilotage, calibrage, exécution des coups |
-| `dobot/web/` | Page web : pilotage, vue de dessus, calibrage, partie d'échecs |
-| `dobot/LANCER.bat` | Lancement en double-clic |
-| `application/` | Application de jeu de l'écran tactile : saisie en morse, robot adversaire, mode kiosque, pilotage du Dobot ([détails](application/README.md)) |
+| `application/` | Application de jeu de l'écran tactile et page de réglages du bras : saisie en morse, robot adversaire, mode kiosque, pilotage du Dobot ([détails](application/README.md)) |
 | `interface-V0/` | Ancienne interface : réglage des 6 servos, vue 3D, échecs |
 | `servo_test/servo_test.ino` | Programme Arduino des 6 servos (115200 bauds) |
 | `CONTEXTE.md` | Où en est le projet |

@@ -3,9 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MorseN'Chess · Dobot</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<title>MorseN'Chess : réglages du bras</title>
 <style>
 :root{
   --bg:#0b0c0e;--s1:#121316;--s2:#17191d;--s3:#1d2025;--line:#24272d;--line2:#30343b;
@@ -32,6 +30,8 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .nav button{display:flex;align-items:center;gap:12px;background:none;border:none;padding:11px 12px;border-radius:11px;color:var(--mut);font-weight:600;text-align:left}
 .nav button svg{width:19px;height:19px;flex:none}
 .nav button:hover{background:var(--s2);color:var(--txt)}
+.retour{display:block;margin-top:14px;padding:11px 12px;border-radius:11px;color:var(--txt);border:1px solid var(--line2);font-weight:600;text-align:center;text-decoration:none}
+.retour:hover{background:var(--s2)}
 .nav button.on{background:var(--accbg);color:var(--acc)}
 .conn{margin-top:auto;background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .conn-st{display:flex;align-items:center;gap:9px;font-weight:700;font-size:13.5px}
@@ -52,7 +52,11 @@ select:focus,.inp:focus{outline:none;border-color:var(--acc)}
 
 /* Zone principale */
 .app{position:fixed;inset:0 0 0 var(--side);display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:12px;padding:18px 30px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top{display:flex;align-items:center;gap:12px;padding:18px 30px;border-bottom:1px solid var(--line)}
+.top .btn,#btnStop{flex:none;white-space:nowrap}
+.top .titre{flex:none;margin:0}
+.top .busy{flex:1;min-width:0;justify-content:flex-end;text-align:right}
+.top .busy:empty{display:block}
 .top h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.4px}
 .top .sub{color:var(--dim);font-size:13px;margin:0}
 .titre{margin-right:auto}
@@ -180,7 +184,7 @@ input[type=range]{accent-color:var(--acc);width:100%}
   .side{position:static;width:auto;padding:12px 16px;border-right:none;border-bottom:1px solid var(--line)}
   .brand{padding-bottom:10px}.nav{flex-direction:row}
   .app{position:static;min-height:100vh}
-  .top{padding:14px 16px} main{padding:16px 16px 90px;overflow:visible}
+  .top{padding:14px 16px;flex-wrap:wrap} main{padding:16px 16px 90px;overflow:visible}
   .console{position:fixed}
   .pose{grid-template-columns:repeat(2,1fr)}
   .aller{grid-template-columns:repeat(2,1fr)}
@@ -190,13 +194,14 @@ input[type=range]{accent-color:var(--acc);width:100%}
 <body>
 
 <aside class="side">
-  <div class="brand"><div class="logo">♞</div><div><b>MorseN'Chess</b><small>SAE501 · Dobot Magician</small></div></div>
+  <div class="brand"><div class="logo">♞</div><div><b>MorseN'Chess</b><small>Réglages du bras</small></div></div>
   <nav class="nav">
-    <button class="on" data-vue="vuePilotage" data-t="Pilotage du Dobot" data-s="Déplacer le bras, régler l'outil et calibrer l'échiquier">
+    <button class="on" data-vue="vuePilotage" data-t="Pilotage du Dobot">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="3"/></svg><span>Pilotage</span></button>
-    <button data-vue="vueEchecs" data-t="Partie d'échecs" data-s="Jouer un coup, le voir en morse et le faire exécuter par le Dobot">
+    <button data-vue="vueEchecs" data-t="Partie d'échecs">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span>Échecs</span></button>
   </nav>
+  <a class="retour" href="../index.html">Retour au jeu</a>
   <div class="conn">
     <div class="conn-st"><span id="dot" class="dot"></span><span id="etat">Déconnecté</span></div>
     <select id="ports" aria-label="Port du Dobot"><option value="simulation">Simulation (sans Dobot)</option></select>
@@ -206,9 +211,10 @@ input[type=range]{accent-color:var(--acc);width:100%}
 
 <div class="app">
   <header class="top">
-    <div class="titre"><h1 id="titre">Pilotage du Dobot</h1><p class="sub" id="sousTitre">Déplacer le bras, régler l'outil et calibrer l'échiquier</p></div>
+    <div class="titre"><h1 id="titre">Pilotage du Dobot</h1></div>
     <div class="busy" id="busy"></div>
-    <button id="btnOrigine" class="btn ctl" disabled title="Le Dobot se recale (~20 s) : à faire après chaque mise sous tension">Origine (Home)</button>
+    <button id="btnOrigine" class="btn ctl" disabled title="Grand trajet (~20 s) jusqu'à la butée du Dobot. Utile une fois après l'allumage, ou si le bras a forcé ou s'est décalé.">Recaler (Origine)</button>
+    <button id="btnRepos" class="btn ctl" disabled title="Remonte à la hauteur sûre et revient devant la base, sans recalage">Position de repos</button>
     <button id="btnStop" disabled title="Arrêt d'urgence"><i></i>ARRÊT <kbd>Échap</kbd></button>
   </header>
 
@@ -348,7 +354,7 @@ async function api(chemin, donnees) {
     if (!rep.ok) throw new Error(json.erreur || rep.statusText);
     return json;
   } catch (e) {
-    logLocal(e.message.includes("fetch") ? "Serveur injoignable : lance serveur.py" : e.message, "err");
+    logLocal(e.message.includes("fetch") ? "Serveur injoignable : relance LANCER_PC.bat" : e.message, "err");
     throw e;
   }
 }
@@ -383,6 +389,9 @@ function afficher() {
   if (etat?.calib) afficherCalib(etat.calib);
   document.querySelectorAll(".ctl").forEach(e => e.disabled = !co || (occupe && e.tagName === "BUTTON"));
 
+  $("btnOrigine").classList.toggle("pri", co && !etat.recale);   // à faire en premier
+  if (co && !occupe && outilActif !== !!etat.outil_actif) { outilActif = !!etat.outil_actif; majOutil(); }
+
   const p = etat?.pose;
   for (const c of "xyzr") $("p" + c).textContent = p ? p[c].toFixed(1) : "—";
 
@@ -391,7 +400,7 @@ function afficher() {
   const b = $("busy");
   if (t && !t.fini) { b.className = "busy"; b.innerHTML = `<span class="spin"></span>${t.libelle} · ${t.etape + 1}/${t.etapes.length}`; }
   else if (t && t.erreur) { b.className = "busy alerte"; b.textContent = t.libelle + " : " + t.erreur; }
-  else { b.className = "busy"; b.textContent = ""; }
+  else { b.className = "busy"; b.textContent = co && !etat.recale ? "Recale le bras avant de jouer ou d'enregistrer une position" : ""; }
 
   // journal du serveur : on n'ajoute que les nouveaux messages (remise à zéro si le serveur a redémarré)
   const jr = etat?.journal || [];
@@ -515,6 +524,7 @@ function majOutil() {
 }
 $("btnAller").onclick = () => api("aller", { x: +$("ax").value, y: +$("ay").value, z: +$("az").value, r: +$("ar").value }).catch(() => {});
 $("btnOrigine").onclick = () => api("origine", {}).catch(() => {});
+$("btnRepos").onclick = () => api("repos", {}).catch(() => {});
 $("btnStop").onclick = () => api("stop", {}).catch(() => {});
 
 document.addEventListener("keydown", e => {
@@ -529,6 +539,9 @@ document.addEventListener("keydown", e => {
   if (t) { e.preventDefault(); jog(...t); }
   if (touche === "v") $("btnOutil").click();
 });
+
+// Page quittée : le bras ne doit plus suivre la souris
+addEventListener("pagehide", () => { if (etat?.suivi?.actif) navigator.sendBeacon("/api/suivi", JSON.stringify({ actif: false })); });
 
 // ---------- Connexion ----------
 async function chargerPorts() {
@@ -593,7 +606,7 @@ function posCase(c, f, r) {
   return [a1[0] + (h1[0] - a1[0]) * f / 7 + (a8[0] - a1[0]) * r / 7, a1[1] + (h1[1] - a1[1]) * f / 7 + (a8[1] - a1[1]) * r / 7];
 }
 // Même vérification que dobot.py : angle de la base + angles du bras (calcul géométrique),
-// à la hauteur sûre ET à la hauteur de prise.
+// à la hauteur de prise ET à la hauteur sûre (près de la base, le bras finit de monter en s'écartant : voir serveur.py).
 function anglesBras(x, y, z) {
   const a = Math.hypot(x, y) - 59.7, b = z, d = Math.hypot(a, b);
   const c = (135 * 135 + d * d - 147 * 147) / (2 * 135 * d);
@@ -605,10 +618,13 @@ function atteignable(x, y) {
   const [mn, mx] = etat?.portee || [120, 335], d = Math.hypot(x, y);
   if (d < mn || d > mx || Math.abs(Math.atan2(y, x) * 180 / Math.PI) > 88) return false;
   const c = etat?.calib;
-  return [c?.z_haut ?? 20, c?.z_prise ?? -40].every(z => {
+  const ok = (x, y, z) => {
     const j = anglesBras(x, y, z);
-    return j && j[0] >= -4 && j[0] <= 82 && j[1] >= 8 && j[1] <= 85 && j[1] - j[0] >= -50;   // -50 : ouverture entre les bras (voir dobot.py)
-  });
+    return !!j && j[0] >= -4 && j[0] <= 82 && j[1] >= 8 && j[1] <= 85 && j[1] - j[0] >= -50;   // -50 : ouverture entre les bras (voir dobot.py)
+  };
+  if (!ok(x, y, c?.z_prise ?? -8)) return false;
+  for (let k = 0; k < 10; k++) if (ok(x * (d + k) / d, y * (d + k) / d, c?.z_haut ?? 30)) return true;
+  return false;
 }
 
 // ---------- Vue de dessus ----------
@@ -664,10 +680,10 @@ function dessinerCarte(c, p) {
 document.querySelectorAll(".nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".nav button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll(".vue").forEach(v => v.hidden = v.id !== b.dataset.vue);
-  $("titre").textContent = b.dataset.t; $("sousTitre").textContent = b.dataset.s;
-  try { localStorage.setItem("vueDobot", b.dataset.vue); } catch {}
+  $("titre").textContent = b.dataset.t;
+  try { localStorage.setItem("ongletDobot", b.dataset.vue); } catch {}
 });
-try { document.querySelector(`.nav [data-vue="${localStorage.getItem("vueDobot")}"]`)?.click(); } catch {}
+try { document.querySelector(`.nav [data-vue="${localStorage.getItem("ongletDobot")}"]`)?.click(); } catch {}
 $("conHead").onclick = () => $("console").classList.toggle("open");
 
 chargerPorts();

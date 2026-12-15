@@ -36,16 +36,23 @@
   /* --- Schéma morse --- */
   #treeBox{grid-area:tree;position:relative}
   #tree{width:100%;height:100%;display:block}
-  #toast{position:absolute;left:50%;bottom:30px;z-index:2;transform:translateX(-50%);
-    padding:9px 16px 9px 14px;border-radius:8px;font-size:13.5px;font-weight:600;width:max-content;max-width:410px;text-align:center;
-    background:var(--s2);border:1px solid var(--line2);border-left-width:4px;color:var(--txt);
+  /* Au-dessus de tout (menu compris), en haut de l'arbre pour ne pas cacher le départ */
+  #toast{position:absolute;left:573px;top:67px;z-index:40;transform:translateX(-50%);
+    padding:9px 14px;border-radius:8px;font-size:14px;font-weight:600;width:max-content;max-width:440px;text-align:center;
+    background:var(--s2);border:1px solid var(--line2);color:var(--txt);
     opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.6)}
   #toast.show{opacity:1}
+  #toast.haut{left:595px;top:72px;max-width:380px}
   #toast.err{border-color:var(--err);color:#ffc2cb}
   #toast.ok{border-color:var(--ok);color:#b9f5dc}
   #toast.info{border-color:var(--acc);color:#ffe2a8}
 
   .edge{fill:none;stroke:#3a4762;stroke-width:2.2;stroke-linecap:round;transition:stroke .2s}
+  /* Choix possibles en vert, les autres en retrait ; chemin de la case touchée en vert */
+  .loin{opacity:.42}
+  .lab.can .body{stroke:var(--ok);stroke-width:2.4} .lab.can text{fill:#c9f7e3}
+  .edge.guide{stroke:var(--ok);stroke-width:3.2} .gl.guide .g{fill:var(--ok)}
+  .lab.guide .body{fill:#0d3326} .jn.guide .dot{fill:var(--ok)}
   .edge.lit{stroke:url(#amber);stroke-width:3.2;filter:url(#glow)}
   .gl .gap{fill:var(--bg)} .gl .g{fill:#8592ad;transition:fill .2s}
   .gl.lit .g{fill:var(--acc2)}
@@ -56,6 +63,12 @@
   .lab.ok .body{fill:var(--ok);stroke:#8ef0c6;stroke-width:2;filter:url(#glow)} .lab.ok text{fill:#03140c}
   .lab.bad .body{fill:#2b0d14;stroke:var(--err);stroke-width:2} .lab.bad text{fill:#ff8a9c}
   .halo{fill:none;stroke:var(--acc2);stroke-width:1.6;opacity:0}
+  /* Anneau qui se vide : la lettre est validée quand il est vide */
+  .ring{fill:none;stroke:var(--acc2);stroke-width:4;stroke-dasharray:132;stroke-dashoffset:132;opacity:0}
+  .lab.wait > .ring{opacity:1;animation:vide var(--gap) linear forwards}
+  .lab.wait > .halo{animation:none!important}
+  @keyframes vide{0%{stroke-dashoffset:0}100%{stroke-dashoffset:132}}
+  #tree.demo .root > .halo{animation:pulseJ 1.1s ease-out infinite}
   .lab.cur > .halo{animation:pulseL 1.4s ease-out infinite}
   .jn.cur > .halo{animation:pulseJ 1.4s ease-out infinite}
   @keyframes pulseL{0%{opacity:.9;r:16px}100%{opacity:0;r:28px}}
@@ -65,7 +78,15 @@
   #tree.isbad .lab.lit .body{fill:#2b0d14;stroke:var(--err)} #tree.isbad .lab.lit text{fill:#ff8a9c}
   .root .dot{fill:#7d8aa6}
   .root text{fill:var(--mute);font-size:10px;font-weight:700;letter-spacing:.18em}
-  .legend text{fill:var(--mute);font-size:11px}
+  .legend text{fill:var(--mute);font-size:12px}
+  .legend .possible{fill:none;stroke:var(--ok);stroke-width:2.2}
+  #tree.idle .legend .possible,#tree.idle .legend .poss{opacity:0}
+  /* Démonstration de l'arbre */
+  #demo{position:absolute;left:12px;right:12px;top:5px;z-index:3;display:none;padding:9px 12px;border-radius:8px;text-align:center;
+    font-size:16px;font-weight:600;background:#2b1f08;border:1px solid var(--acc);color:var(--txt)}
+  #demo.show{display:block} #demo b{color:var(--acc2)}
+  button#btnAide{position:absolute;left:12px;bottom:34px;z-index:3;width:84px;height:44px;font-size:14px;font-weight:600;color:#d3daea}
+  button#btnAide.cache{display:none}
   .edge.err{stroke:var(--err);stroke-width:2.8;stroke-dasharray:5 5;filter:url(#glow)}
 
   /* --- Touche morse --- */
@@ -104,6 +125,19 @@
   button:focus-visible{box-shadow:0 0 0 2px var(--acc)}
   button.go{background:var(--ok);border-color:var(--ok);color:#03140c}
   button:disabled{background:var(--s1);border-color:var(--line);color:#56627e}
+
+  /* --- Bras en mouvement : on regarde le bras, et on peut l'arrêter --- */
+  #arm{position:absolute;left:346px;top:62px;width:454px;height:318px;z-index:15;display:none;padding:20px 24px;text-align:center;background:var(--bg)}
+  #arm.show{display:block}
+  #arm.menu{left:400px;top:0;width:400px;height:480px;padding-top:92px}
+  .arm-title{font-size:26px;font-weight:800}
+  .arm-move{font-size:40px;font-weight:800;line-height:1.2;color:var(--acc2);margin-top:4px} .arm-move:empty{display:none}
+  .arm-step{font-size:17px;margin-top:4px;min-height:24px}
+  .arm-safe{font-size:15px;color:#c3cadb;margin-top:8px}
+  button.stop{display:block;width:100%;height:88px;margin-top:18px;border:none;border-radius:14px;background:#cf2440;color:#fff;font-size:30px;font-weight:800;letter-spacing:.06em}
+  button.stop small{display:block;font-size:14px;font-weight:600;letter-spacing:0;margin-top:2px}
+  button.stop:active{background:#a81a31}
+  button.stop:disabled{background:#4a1520;color:#f3c3cb}
 
   /* --- Bouton menu dans l'en-tête --- */
   .hr{display:flex;align-items:center;gap:10px}
@@ -178,11 +212,15 @@
   .ov span{min-width:104px;text-align:center;font-size:14px;font-weight:600;color:var(--acc2)}
   button.ar{flex:none;width:30px;height:30px;border-radius:7px;border:none;background:rgba(255,255,255,.07);
     color:#cfd6e4;font-size:19px;line-height:1;padding:0 0 2px}
-  button.ar:active{background:rgba(255,255,255,.16)}
+  button.ar:active,button.ar.appui{background:rgba(255,255,255,.3);transform:scale(.86)}
   button.play{flex:none;width:100%;height:50px;margin-top:22px;border:none;border-radius:10px;
     background:var(--acc);color:#1a1000;font-size:16px;font-weight:700;letter-spacing:.02em}
   button.play:active{transform:scale(.98)}
-  .home-foot{margin-top:16px;font-size:11px;color:#6f7a90}
+  button.play:disabled{background:var(--s2);color:#aeb6c8}
+  button.ghost:disabled,.lockbtn:disabled{opacity:.35}
+  .home-bras{margin-top:14px;font-size:14px;color:#c3cadb} .home-bras:empty{display:none}
+  .home-bras .bras{margin-left:0;font-size:14px;color:inherit}
+  .home-foot{margin-top:8px;font-size:11px;color:#6f7a90}
   .credit{position:absolute;right:12px;bottom:8px;font-size:9.5px;color:rgba(255,255,255,.42)}
   .end-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:430px;text-align:center}
   .end-kicker{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--acc);font-weight:700}
@@ -201,7 +239,7 @@
     border-radius:8px;background:transparent;border:1px solid var(--line2);color:var(--mute)}
   button.lockbtn.on{color:var(--acc2);border-color:rgba(245,165,36,.5)}
   /* Application verrouillée : on joue, mais pas de menu, pas de réglages, pas de sortie */
-  body.locked #btnQuit, body.locked #btnHome{display:none}
+  body.locked #btnQuit, body.locked #btnHome, body.locked #btnReglages{display:none}
   button.quit{flex:none;height:auto;padding:0;margin-left:14px;border:none;background:none;color:#8f99ae;font-size:11px;text-decoration:underline}
   .home-lock{position:absolute;top:16px;right:16px;z-index:2;background:rgba(10,14,23,.55)!important}
   #lock{z-index:20} #pad{z-index:30;background:rgba(4,6,11,.72)}
@@ -216,9 +254,30 @@
     border-radius:16px;background:#111827;border:1px solid var(--line2);box-shadow:0 20px 50px rgba(0,0,0,.6);text-align:center}
   .pad-title{font-size:17px;font-weight:700}
   #confirm,#robotErr{z-index:30;background:rgba(4,6,11,.72)}
-  #robotErrMsg{color:#ff8a9c}
+  #present{z-index:35;background:rgba(4,6,11,.82)}
+  /* Souci avec le bras : message simple pour le visiteur, choix techniques après le code encadrant */
+  .panne-card{width:470px;padding:22px 24px 14px}
+  .panne-card .pad-title,.present-card .pad-title{font-size:21px}
+  .panne-card .conf-text,.present-card .conf-text{font-size:16px;line-height:1.4;color:#c3cadb}
+  .panne-card ol{margin:10px 0 0 20px;text-align:left} .panne-card li{margin-top:5px}
+  .panne-btns{display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+  .panne-btns button{flex:none;width:48.7%;height:50px;margin:0 0 8px;font-size:15px}
+  .panne-btns button.large{width:100%}
+  .present-card{width:400px;padding:24px}
+  .present-card button{width:100%;height:56px}
+
+  /* Remettre les vraies pièces en place avant une partie */
+  #place{z-index:20;background:var(--bg)}
+  #placeBoard{position:absolute;left:34px;top:66px}
+  .place-txt{position:absolute;left:424px;top:66px;width:342px}
+  .place-title{font-family:"Playfair",Georgia,"DejaVu Serif",serif;font-size:27px;font-weight:700;line-height:1.1;color:#f4f1ea}
+  .place-txt ol{margin:20px 0 0 22px;font-size:17px;line-height:1.4} .place-txt li{margin-top:10px}
+  .place-safe{margin-top:18px;font-size:15px;line-height:1.4;color:#c3cadb}
+  .place-row{position:absolute;left:424px;top:358px;width:342px;display:flex}
+  .place-row button{height:56px;margin:0;flex:1} .place-row button.play{flex:2;width:auto;margin:0 0 0 12px;height:56px}
   .bras{margin-left:8px;font-size:11.5px;color:var(--mute)} .bras i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
-  button.quit+button.quit{margin-left:10px}
+  body:not(.locked) .home-foot .lieu{display:none}
+  .home-foot button.quit{font-size:13px;padding:6px 0;margin-left:0;white-space:nowrap} .home-foot button.quit+button.quit{margin-left:16px}
   .conf-card{width:360px;padding:22px 22px 18px}
   .conf-text{font-size:13.5px;color:#aeb6c8;margin-top:8px}
   .conf-row{display:flex;margin-top:20px} .conf-row button{flex:1;height:46px;margin-top:0;font-size:14.5px}
@@ -235,6 +294,7 @@
   .keys button.kx{font-size:14px;color:var(--mute)}
   @keyframes shake{20%,60%{transform:translate(calc(-50% - 9px),-50%)}40%,80%{transform:translate(calc(-50% + 9px),-50%)}}
   .pad-card.shake{animation:shake .35s}
+  @media (prefers-reduced-motion:reduce){.halo,.arrowL,.chk{animation:none!important}}
 </style>
 </head>
 <body>
@@ -255,8 +315,10 @@
     <svg id="tree" viewBox="0 0 454 318"></svg>
     <div id="live"></div>
     <div id="hint"><span class="arrowL">←</span>Touche une de <b>tes pièces</b> sur l'échiquier<small>puis tape sa case d'arrivée en morse</small></div>
-    <div id="toast"></div>
+    <div id="demo"></div>
+    <button id="btnAide">Aide</button>
   </div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <div id="tap">
     <div class="tapMain">APPUIE</div>
@@ -281,7 +343,8 @@
       <div class="logo-sub">Les échecs, en code morse</div>
       <div class="opts" id="opts"></div>
       <button id="btnStart" class="play">Jouer</button>
-      <div class="home-foot">IUT de La Réunion · Fête de la Science<button id="btnHome" class="quit">Recaler le bras</button><button id="btnQuit" class="quit">Quitter l'application</button></div>
+      <div class="home-bras" id="brasMenu"></div>
+      <div class="home-foot"><span class="lieu">IUT de La Réunion · Fête de la Science</span><button id="btnHome" class="quit">Recaler le bras</button><button id="btnReglages" class="quit">Réglages du bras</button><button id="btnQuit" class="quit">Quitter</button></div>
     </div>
   </div>
 
@@ -304,12 +367,37 @@
     </div>
   </div>
 
+  <div id="place" class="overlay">
+    <svg id="placeBoard" width="348" height="348" viewBox="0 0 312 312"></svg>
+    <div class="place-txt">
+      <div class="place-title">Remets les pièces en place</div>
+      <ol><li>Replace les 32 pièces comme sur l'image.</li><li>Il ne doit plus rester de pièce à côté du plateau.</li></ol>
+      <div class="place-safe">Ensuite, garde tes mains loin du plateau : c'est le bras qui déplace les pièces.</div>
+    </div>
+    <div class="place-row"><button id="placeNon" class="sec">Retour</button><button id="placeOui" class="play">C'est prêt</button></div>
+  </div>
+
+  <div id="arm">
+    <div class="arm-title" id="armTitle"></div>
+    <div class="arm-move" id="armMove"></div>
+    <div class="arm-step" id="armStep"></div>
+    <div class="arm-safe">Garde tes mains loin du plateau.</div>
+    <button id="btnStop" class="stop"></button>
+  </div>
+
   <div id="robotErr" class="overlay">
-    <div class="pad-card conf-card">
-      <div class="pad-title">Le bras n'a pas pu jouer</div>
-      <div class="conf-text" id="robotErrMsg"></div>
-      <div class="conf-text">Encadrant : remets les pièces comme <b>avant</b> le coup puis <b>Réessayer</b>,<br>ou fais le coup <b>à la main</b> puis <b>Continuer</b>.</div>
-      <div class="conf-row"><button id="robotSkip" class="sec">Continuer</button><button id="robotRetry" class="play">Réessayer</button></div>
+    <div class="pad-card panne-card">
+      <div class="pad-title" id="panneTitre"></div>
+      <div class="conf-text" id="panneTexte"></div>
+      <div class="panne-btns" id="panneBtns"></div>
+    </div>
+  </div>
+
+  <div id="present" class="overlay">
+    <div class="pad-card present-card">
+      <div class="pad-title">Tu es toujours là ?</div>
+      <div class="conf-text">Retour au menu dans <b id="presentSec"></b> s.</div>
+      <button id="presentOui" class="play">Oui, je continue</button>
     </div>
   </div>
 
@@ -333,7 +421,9 @@
 const CODE_ENCADRANT = '4719';   // code à 4 chiffres du mode encadrant (permet de quitter l'application)
 const DEMARRE_VERROUILLE = true;  // au démarrage : verrouillée (on ne peut pas quitter l'application)
 const DOT_MAX = 300;   // ms : appui plus court = point, plus long = trait
-const GAP     = 900;   // ms de pause = fin de la lettre
+const GAP     = 1800;  // ms de pause = fin de la lettre (un anneau se vide autour de la lettre)
+const INACTIF = 0;     // s sans toucher l'écran avant de demander « Tu es toujours là ? » (0 = jamais)
+const SURSIS  = 20;    // s pour répondre avant le retour au menu
 const REPLAY  = {dot:140, dash:420, pause:140};
 
 const LETTERS = {A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....'};
@@ -380,7 +470,7 @@ const TREES = {L: buildTree(LETTERS, {}), D: buildTree(DIGITS, {})};
 const svg = document.getElementById('tree');
 let tree, kind, elE = {}, elG = {}, elN = {};
 const W = 454, H = 318;
-const P = (t, n) => ({x: t.leaves > 1 ? 40 + n.x / (t.leaves - 1) * (W - 80) : W / 2, y: H - 52 - n.d * (H - 100) / t.depth});
+const P = (t, n) => ({x: t.leaves > 1 ? 40 + n.x / (t.leaves - 1) * (W - 80) : W / 2, y: H - 52 - n.d * (H - 118) / t.depth});
 
 const curve = (a, b) => { const k = (a.y - b.y) * 0.55; return `M${a.x} ${a.y} C${a.x} ${a.y - k} ${b.x} ${b.y + k} ${b.x} ${b.y}`; };
 const glyph = (x, y, sym) => `<circle class="gap" cx="${x}" cy="${y}" r="8"/>` + (sym === '.'
@@ -410,14 +500,16 @@ function drawTree(k, set){
   }
   for (const n of ns){                                      // nœuds
     const p = P(tree, n);
-    if (!n.code) s += `<g class="node root" data-n=""><circle class="dot" cx="${p.x}" cy="${p.y}" r="4.5"/>
+    if (!n.code) s += `<g class="node root" data-n=""><circle class="halo" cx="${p.x}" cy="${p.y}" r="4"/><circle class="dot" cx="${p.x}" cy="${p.y}" r="4.5"/>
                          <text x="${p.x}" y="${p.y + 19}" text-anchor="middle">DÉPART</text></g>`;
     else if (n.label) s += `<g class="node lab" data-n="${n.code}"><circle class="halo" cx="${p.x}" cy="${p.y}" r="16"/>
-                         <circle class="body" cx="${p.x}" cy="${p.y}" r="16"/><text x="${p.x}" y="${p.y + 1}">${n.label}</text></g>`;
+                         <circle class="body" cx="${p.x}" cy="${p.y}" r="16"/><text x="${p.x}" y="${p.y + 1}">${n.label}</text>
+                         <circle class="ring" cx="${p.x}" cy="${p.y}" r="21" transform="rotate(-90 ${p.x} ${p.y})"/></g>`;
     else s += `<g class="node jn" data-n="${n.code}"><circle class="halo" cx="${p.x}" cy="${p.y}" r="4"/>
                          <circle class="dot" cx="${p.x}" cy="${p.y}" r="3.5"/></g>`;
   }
   s += `<g class="legend"><g class="gl">${glyph(24, H - 12, '.')}</g><text x="38" y="${H - 8.5}">appui court</text>
+        <circle class="possible" cx="${W / 2 - 34}" cy="${H - 12}" r="6"/><text class="poss" x="${W / 2 - 22}" y="${H - 8.5}">possible</text>
         <g class="gl">${glyph(W - 24, H - 12, '-')}</g><text x="${W - 38}" y="${H - 8.5}" text-anchor="end">appui long</text></g>`;
   s += `<line id="stub" class="edge err" x1="0" y1="0" x2="0" y2="0" style="display:none"/>`;
   svg.innerHTML = s;
@@ -428,7 +520,7 @@ function drawTree(k, set){
 
 function paint(code, cls = 'lit'){                    // illumine le chemin départ -> code
   svg.classList.toggle('isbad', cls === 'bad');
-  svg.querySelectorAll('.lit,.cur,.ok,.bad').forEach(e => e.classList.remove('lit', 'cur', 'ok', 'bad'));
+  svg.querySelectorAll('.lit,.cur,.ok,.bad,.wait').forEach(e => e.classList.remove('lit', 'cur', 'ok', 'bad', 'wait'));
   for (let i = 1; i <= code.length; i++){
     const c = code.slice(0, i);
     elE[c]?.classList.add('lit'); elG[c]?.classList.add('lit'); elN[c]?.classList.add('lit');
@@ -436,11 +528,35 @@ function paint(code, cls = 'lit'){                    // illumine le chemin dép
   elN[code]?.classList.add(cls === 'lit' ? 'cur' : cls);
 }
 
+// Montre dans l'arbre les choix possibles, et le chemin de la case touchée sur l'échiquier
+function marque(){
+  if (S.bad) return;                                  // pendant une erreur, on laisse l'arbre tel quel
+  const n = S.chars.length, codes = kind === 'L' ? LETTERS : DIGITS;
+  const actif = n < 4 && !(MODE.fast && n < 2) && !S.demo && !S.botThinking && !ROBOT.bouge && !!S.allowed;
+  const ok = actif ? [...S.allowed].map(ch => codes[ch]) : [];
+  const but = actif && S.vise ? (n === 2 ? FILES[S.vise.f] : String(S.vise.r + 1)) : null;
+  const chemin = but && S.allowed.has(but) ? codes[but] : '';
+  for (const c of Object.keys(tree.nodes)){
+    if (!c) continue;
+    const loin = actif && !ok.some(k => k.startsWith(c));
+    for (const el of [elE[c], elG[c], elN[c]]){ el.classList.toggle('loin', loin); el.classList.toggle('guide', chemin.startsWith(c)); }
+    elN[c].classList.toggle('can', ok.includes(c));
+  }
+}
+
 // ===== Son (bip type télégraphe) =====
 let actx, osc;
+// Préparé au toucher de « Jouer » : créer le son bloque la page un instant, ce qui allongerait le premier point
+function preparerSon(){
+  try{
+    if (actx) return;
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(); g.gain.value = 0; o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + .05);
+  }catch(e){}
+}
 function tone(on){
   try{
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    preparerSon();
     if (on){ osc = actx.createOscillator(); const g = actx.createGain(); g.gain.value = .08;
       osc.frequency.value = 640; osc.connect(g).connect(actx.destination); osc.start(); }
     else if (osc){ osc.stop(); osc = null; }
@@ -449,24 +565,29 @@ function tone(on){
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ===== État de la saisie =====
-const S = {chars:[], sym:'', t0:0, down:false, gapT:null, locked:false, gameId:0};
+const S = {chars:[], sym:'', t0:0, down:false, gapT:null, locked:false, gameId:0,
+  vise:null, demo:null};                             // vise = case d'arrivée touchée (à taper en morse), demo = démonstration en cours
 const MODE = {vsBot:false, level:1, color:'w', botColor:'b', fast:true};   // fast = saisie rapide (on touche la pièce)
 const $ = id => document.getElementById(id);
 const fmt = code => code.replace(/\./g, '·').replace(/-/g, '—');
 
 let toastT;
-function toast(msg, cls){ const t = $('toast'); t.textContent = msg; t.className = 'show ' + cls;
+function toast(msg, cls){ const t = $('toast'); t.textContent = msg; t.className = 'show ' + cls + ($('menu').classList.contains('show') ? ' haut' : '');
   clearTimeout(toastT); toastT = setTimeout(() => t.className = '', cls === 'err' ? 2600 : 2000); }
 
 function refresh(){
   const n = S.chars.length;
+  if (n < 2 || (n > 2 && S.vise && S.chars[2] !== FILES[S.vise.f])) S.vise = null;
   for (let i = 0; i < 4; i++){
     const el = $('s' + i); el.textContent = S.chars[i] || '';
     el.className = 'slot' + (S.chars[i] ? ' filled' : '') + (i === n ? ' active' : '');
   }
-  if (n < 4){
+  if (ROBOT.bouge && ROBOT.coup){
+    $('step').textContent = 'Bras en mouvement'; $('title').innerHTML = `Le bras joue <b>${ROBOT.coup}</b>`;
+  } else if (n < 4){
     $('step').textContent = MODE.fast ? `Étape ${n < 2 ? 1 : n} sur 3` : `Étape ${n + 1} sur 4`;
     if (S.botThinking){ $('step').textContent = 'Tour du robot'; $('title').innerHTML = 'Le <b>robot</b> réfléchit…'; }
+    else if (MODE.vsBot && G.turn === MODE.botColor){ $('step').textContent = 'Tour du robot'; $('title').innerHTML = 'Au <b>robot</b> de jouer'; }
     else if (S.bad){ $('title').innerHTML = '<b style="color:var(--err)">Coup impossible</b> : ' + (MODE.fast ? 'retape l\'arrivée' : 'recommence ton coup'); }
     else {
     $('title').innerHTML = (MODE.fast ? STEPS : STEPS_FULL)[n].html;
@@ -487,33 +608,53 @@ function refresh(){
   const pick = MODE.fast && n < 2;                    // saisie rapide : on attend que la pièce soit touchée
   svg.classList.toggle('idle', pick); $('hint').classList.toggle('show', pick && !S.botThinking && !S.locked);
   $('btnOk').disabled = n < 4 || S.locked || !S.move;
-  $('tap').classList.toggle('locked', n >= 4 || pick || S.locked);
+  const bloquee = !S.demo && (n >= 4 || pick || S.locked);
+  $('tap').classList.toggle('locked', bloquee);
+  $('btnAide').classList.toggle('cache', bloquee); $('btnAide').textContent = S.demo ? 'Passer' : 'Aide';
+  svg.classList.toggle('demo', !!S.demo);
+  marque();
   drawBoard();
 }
 
 // ===== Appui sur la touche morse =====
 let raf;
-function press(){
+const heure = e => e && e.timeStamp || performance.now();      // heure du toucher, même si la page est en retard
+function press(e){
+  if (S.demo){ finDemo(); return; }                   // toucher la touche passe la démonstration
   if (S.locked || S.chars.length >= 4 || (MODE.fast && S.chars.length < 2) || S.down || overlayOpen()) return;
-  clearTimeout(S.gapT); S.down = true; S.t0 = performance.now();
+  clearTimeout(S.gapT); S.down = true; S.t0 = heure(e);
+  svg.querySelectorAll('.wait').forEach(e => e.classList.remove('wait'));
   $('tap').classList.add('down'); tone(true);
   (function grow(){
-    const dt = performance.now() - S.t0;
+    const dt = Math.max(0, performance.now() - S.t0);
     $('fill').style.width = Math.min(100, dt / (DOT_MAX * 1.25) * 100) + '%';
     $('live').textContent = fmt(S.sym) + (dt < DOT_MAX ? '·' : '—');
     if (S.down) raf = requestAnimationFrame(grow);
   })();
 }
-function release(){
+function release(e){
   if (!S.down) return;
   S.down = false; cancelAnimationFrame(raf); tone(false);
   $('tap').classList.remove('down'); $('fill').style.width = '0';
-  const sym = (performance.now() - S.t0) < DOT_MAX ? '.' : '-';
+  const sym = (heure(e) - S.t0) < DOT_MAX ? '.' : '-';
   const next = S.sym + sym, node = tree.nodes[next];
   if (!node) return offPath(sym);                     // aucun caractère ne commence ainsi
   S.sym = next; paint(next); refresh();
-  if (!Object.keys(node.children).length) setTimeout(commit, 250);   // fin de branche : validé tout de suite
-  else S.gapT = setTimeout(commit, GAP);              // sinon on attend la pause
+  if (!Object.keys(node.children).length){            // fin de branche : validé tout de suite
+    S.locked = true; S.gapT = setTimeout(commit, 250); return;
+  }
+  // Sinon on attend la pause. Une lettre n'est validée toute seule que si c'est un choix possible,
+  // ou si continuer ne mènerait à aucun choix possible (le visiteur a alors droit à l'explication).
+  const codes = kind === 'L' ? LETTERS : DIGITS;
+  const suite = [...S.allowed].some(ch => codes[ch] !== next && codes[ch].startsWith(next));
+  if (node.label && (S.allowed.has(node.label) || !suite)){
+    elN[next].classList.add('wait');
+    $('title').innerHTML = `<b>${node.label}</b> ? Attends pour valider, ou continue`;
+    S.gapT = setTimeout(commit, GAP);
+  } else S.gapT = setTimeout(() => {
+    $('title').innerHTML = 'Continue, ou touche <b>Effacer</b> pour recommencer';
+    if (node.label) toast(`${node.label} n'est pas possible ici : continue vers une lettre verte`, 'info');
+  }, GAP);
 }
 
 function offPath(sym){
@@ -528,14 +669,7 @@ function offPath(sym){
 
 async function commit(){
   const node = tree.nodes[S.sym];
-  if (!node || !S.sym) return;
-  if (!node.label){
-    paint(S.sym, 'bad');
-    toast(kind === 'L'
-      ? `${fmt(S.sym)} ne donne aucune lettre de A à H : recommence`
-      : `${fmt(S.sym)} n'est pas un chiffre : un chiffre a toujours 5 signes`, 'err');
-    return failReset();
-  }
+  if (!node || !node.label) return;
   // Succès : on rejoue la séquence sur l'arbre (lumière + son), puis on passe à la suite
   S.locked = true; refresh();
   const code = S.sym;
@@ -568,8 +702,43 @@ function failReset(){
     paint(''); refresh(); }, 1400);
 }
 
+// ===== Démonstration : comment lire l'arbre (au premier coup de chaque visiteur, ou bouton Aide) =====
+let demoVue = false;
+async function demo(){
+  if (S.locked || S.demo) return;
+  clearTimeout(S.gapT); S.sym = '';
+  const moi = {}, lettre = kind === 'L', signe = lettre ? 'A' : '3', code = (lettre ? LETTERS : DIGITS)[signe];
+  S.demo = moi; S.locked = true; demoVue = true; paint(''); refresh();
+  const dit = h => $('demo').innerHTML = h;
+  const pause = async ms => { await sleep(ms); if (S.demo !== moi) throw moi; };   // démonstration passée
+  $('demo').classList.add('show');
+  try {
+    dit(`Exemple : pour taper <b>${signe}</b>, pars du bas de l'arbre`); await pause(1700);
+    for (let i = 1; i <= code.length; i++){
+      const court = code[i - 1] === '.';
+      dit(court ? '<b>Appui court</b> : on va à gauche' : '<b>Appui long</b> : on va à droite');
+      $('tap').classList.add('down'); $('fill').style.width = court ? '35%' : '100%'; tone(true);
+      await pause(court ? 180 : 520);
+      tone(false); $('tap').classList.remove('down'); $('fill').style.width = '0';
+      $('live').textContent = fmt(code.slice(0, i)); paint(code.slice(0, i));
+      await pause(lettre ? 1200 : 600);
+    }
+    paint(code, 'ok'); dit(`Voilà le <b>${signe}</b>. À toi !`); await pause(1400);
+  } catch (e){ if (e !== moi) throw e; }
+  if (S.demo === moi) finDemo();
+}
+function finDemo(){
+  if (!S.demo) return;
+  S.demo = null; S.locked = false; tone(false);
+  $('demo').classList.remove('show'); $('tap').classList.remove('down'); $('fill').style.width = '0';
+  paint(''); refresh();
+}
+const demoSiBesoin = () => { if (!demoVue && !(MODE.fast && S.chars.length < 2)) demo(); };
+$('btnAide').onclick = () => S.demo ? finDemo() : demo();
+
 // ===== Boutons =====
 $('btnDel').onclick = () => {
+  if (S.demo){ finDemo(); return; }
   if (S.locked) return;
   clearTimeout(S.gapT);
   if (S.sym) S.sym = ''; else if (!MODE.fast || S.chars.length > 2) S.chars.pop(); else S.chars = [];
@@ -582,7 +751,16 @@ $('btnOk').onclick = () => {
 };
 
 // ===== Bras robotique (Dobot Magician) : piloté par le serveur local de la Raspberry Pi =====
-const ROBOT = {serveur: location.protocol.indexOf('http') === 0, connecte: false, recale: false};
+const ROBOT = {
+  serveur: location.protocol.indexOf('http') === 0,
+  connecte: false, recale: false, rates: 0,   // rates = appels au serveur ratés d'affilée
+  bouge: false, coup: '', stop: false,        // mouvement en cours ; stop = STOP touché pendant ce mouvement
+  pinceSure: false,                           // pince ouverte à coup sûr (non au démarrage et après une panne)
+  avecBras: false,                            // décidé au début de la partie : le bras joue cette partie
+  enPlace: false,                             // vraies pièces en position de départ (confirmé à l'écran)
+};
+const ESSAIS = 3;                             // réponses ratées d'affilée avant de croire le bras perdu
+let PANNE = null;                             // souci avec le bras, en attente d'un choix
 async function robotApi(chemin, donnees){
   const r = await fetch('/api/' + chemin, donnees === undefined ? {} :
     {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(donnees)});
@@ -592,14 +770,80 @@ async function robotApi(chemin, donnees){
 }
 async function robotEtat(){
   if (!ROBOT.serveur) return;
-  try { const e = await robotApi('etat'); ROBOT.connecte = e.connecte; ROBOT.recale = e.recale; }
-  catch (e){ ROBOT.connecte = false; }
+  const avant = ROBOT.connecte + '/' + ROBOT.recale;
+  try {
+    const e = await robotApi('etat');
+    ROBOT.rates = 0; ROBOT.connecte = e.connecte; ROBOT.recale = e.recale;
+    if (e.tache && !e.tache.fini && !ROBOT.bouge && !PANNE) finirGeste();
+    syncPartie(e.partie);       // page rechargée pendant un mouvement
+  } catch (e){ if (++ROBOT.rates >= ESSAIS) ROBOT.connecte = false; }
+  if (PANNE && PANNE.encadrant && !ROBOT.bouge && avant !== ROBOT.connecte + '/' + ROBOT.recale) renderPanne();
+  $('brasMenu').innerHTML = brasHtml();
   if (!S.locked) drawBoard();
 }
-function brasHtml(){
+function brasHtml(partie){
   if (!ROBOT.serveur) return '';
-  const [c, t] = !ROBOT.connecte ? ['#56627f', 'bras non connecté'] : !ROBOT.recale ? ['#f5a524', 'bras à recaler'] : ['#34d399', 'bras prêt'];
+  const [c, t] = ROBOT.bouge ? ['#f5a524', 'bras en mouvement'] : partie && !ROBOT.avecBras ? ['#7d8aa6', 'partie sans le bras']
+    : !ROBOT.connecte ? ['#7d8aa6', 'bras non connecté'] : !ROBOT.recale ? ['#f5a524', 'bras à recaler'] : ['#34d399', 'bras prêt'];
   return `<span class="bras"><i style="background:${c}"></i>${t}</span>`;
+}
+
+// --- Le bras bouge : panneau « Regarde le bras » et bouton STOP. Menu, cadenas et Jouer attendent la fin. ---
+function brasBouge(oui, titre, coup){
+  ROBOT.bouge = oui; ROBOT.stop = false; ROBOT.coup = oui ? coup || '' : '';
+  $('arm').className = oui ? 'show' + (visible('menu') ? ' menu' : '') : '';
+  $('btnStart').disabled = $('btnMenu').disabled = oui;
+  document.querySelectorAll('.lockbtn').forEach(b => b.disabled = oui);
+  $('btnStart').textContent = oui ? 'Le bras bouge, attends un peu' : 'Jouer';
+  $('brasMenu').innerHTML = brasHtml();
+  if (!oui) return;
+  $('armTitle').textContent = titre; $('armMove').textContent = ROBOT.coup; $('armStep').textContent = '';
+  $('btnStop').disabled = false; $('btnStop').innerHTML = 'STOP<small>arrêter le bras tout de suite</small>';
+}
+$('btnStop').addEventListener('pointerdown', async () => {
+  if ($('btnStop').disabled) return;
+  ROBOT.stop = true; $('btnStop').disabled = true; $('btnStop').innerHTML = 'Arrêt demandé…';
+  try { await robotApi('stop', {}); }
+  catch (e){
+    $('btnStop').disabled = false; $('btnStop').innerHTML = 'STOP<small>réessaie, ou éteins le bras</small>';
+    toast('L\'arrêt n\'est pas passé : un encadrant doit éteindre le bras', 'err');
+  }
+});
+async function suivreTache(texte){                // attend la fin du mouvement, en montrant où il en est
+  for (let rates = 0;;){
+    await sleep(300);
+    let t;
+    try { t = (await robotApi('etat')).tache; rates = 0; }
+    catch (e){ if (++rates >= ESSAIS) throw e; continue; }
+    if (!t || t.fini){ if (t && t.erreur) throw new Error(t.erreur); return; }
+    if (texte) $('armStep').textContent = texte(t.etape);
+  }
+}
+async function mouvement(chemin, donnees, titre, coup, texte, avant){
+  while (ROBOT.bouge) await sleep(100);
+  brasBouge(true, titre, coup); refresh();
+  try {
+    if (avant) await avant();
+    if (ROBOT.stop) throw new Error("arrêt d'urgence");
+    await robotApi(chemin, donnees);
+    if (ROBOT.stop) await robotApi('stop', {});    // STOP touché pendant l'envoi de l'ordre : on le redemande
+    await suivreTache(texte);
+  }
+  finally { brasBouge(false); refresh(); }
+}
+async function finirGeste(){
+  brasBouge(true, 'Le bras termine son geste');
+  try { await suivreTache(); } catch (e){}
+  brasBouge(false);
+}
+async function recaler(){                         // renvoie l'erreur, ou null si le bras est recalé
+  let err = null;
+  try { await mouvement('origine', {}, 'Le bras se recale', '', () => 'Environ 20 secondes'); } catch (e){ err = e; }
+  await robotEtat();
+  return err;
+}
+async function ouvrirPince(){
+  try { await robotApi('outil', {actif: false}); await suivreTache(); return true; } catch (e){ return false; }
 }
 // Ce que le bras doit faire pour un coup : d'abord retirer la pièce prise (défausse),
 // puis déplacer la pièce jouée, puis la tour en cas de roque.
@@ -617,35 +861,111 @@ function robotOccupees(st){                    // cases avec une pièce : le bra
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (st.b[r][f]) l.push(sqName({f, r}).toLowerCase());
   return l;
 }
-async function robotJoue(plan, libelle, occupees){
-  await robotApi('coup', {deplacements: plan, libelle: libelle, occupees: occupees});
-  for (;;){
-    await sleep(300);
-    const t = (await robotApi('etat')).tache;
-    if (t) $('step').textContent = 'Bras : ' + (t.etapes[Math.min(t.etape, t.etapes.length - 1)] || '');
-    if (t && t.fini){ if (t.erreur) throw new Error(t.erreur); return; }
-  }
+async function robotJoue(plan, coup, occupees){
+  const GESTES = ['Il va chercher', 'Il va chercher', 'Il attrape', 'Il transporte', 'Il transporte', 'Il pose', 'Il pose', 'Il pose'];
+  await mouvement('coup', {deplacements: plan, libelle: 'Coup ' + coup, occupees: occupees}, 'Regarde le bras !', coup, e => {
+    const d = plan[Math.min(Math.floor(e / 8), plan.length - 1)];        // 8 étapes par pièce déplacée (serveur.py)
+    return GESTES[e % 8] + (d[1] === 'defausse' ? ' la pièce prise' : ' la pièce');
+  }, async () => {                                // ne jamais descendre avec la pince fermée
+    if (!ROBOT.pinceSure && !await ouvrirPince()) throw new Error('la pince n\'a pas pu s\'ouvrir');
+    ROBOT.pinceSure = false;
+  });
+  ROBOT.pinceSure = true;                         // coup fini normalement : la pince a été ouverte
 }
-function robotErreur(msg){                       // renvoie 'retry' ou 'skip'
-  $('robotErrMsg').textContent = msg; $('robotErr').classList.add('show');
+
+// --- Souci avec le bras : le visiteur appelle un encadrant, les choix techniques demandent le code ---
+function causeBras(err){                          // message du serveur -> phrase simple
+  const m = err && err.message || '';
+  if (/arrêt d'urgence/.test(m)) return 'Le bras a été arrêté avec le bouton STOP.';
+  if (/fetch|network/i.test(m)) return 'Le programme du bras ne répond pas.';
+  if (/déjà en cours/.test(m)) return 'Le bras finissait un autre geste.';
+  return m ? cap(m) + '.' : '';
+}
+// Renvoie 'retry' (réessayer), 'main' (coup fait à la main), 'sans' (continuer sans le bras) ou 'menu'
+function problemeBras(err, o){
   return new Promise(ok => {
-    $('robotRetry').onclick = () => { $('robotErr').classList.remove('show'); ok('retry'); };
-    $('robotSkip').onclick = () => { $('robotErr').classList.remove('show'); ok('skip'); };
+    PANNE = {cause: causeBras(err), debut: !!o.debut, coup: o.coup, encadrant: !LOCK.locked, note: '',
+      fin: choix => { PANNE = null; $('robotErr').classList.remove('show'); ok(choix); }};
+    renderPanne();
   });
 }
-if (ROBOT.serveur){ robotEtat(); setInterval(robotEtat, 3000); }
+function renderPanne(){
+  const P = PANNE, sans = [P.debut ? 'Jouer sans le bras' : 'Finir sans le bras', 'sec large', () => P.fin('sans')];
+  let titre, texte, btns;
+  if (!P.encadrant){
+    titre = P.debut ? 'Le bras n\'est pas prêt' : 'Petit souci avec le bras';
+    texte = 'Appelle un encadrant, il va s\'en occuper.' + (P.debut ? '<br>Tu peux aussi jouer sur l\'écran, sans le bras.' : '');
+    btns = [['Je suis encadrant', 'sec', () => openPad(() => { P.encadrant = true; if (PANNE === P) renderPanne(); })],
+      P.debut ? ['Jouer sans le bras', 'play', () => P.fin('sans')] : ['Retour au menu', 'sec', () => P.fin('menu')]];
+  } else if (!ROBOT.connecte){
+    titre = 'Le bras n\'est pas connecté';
+    texte = 'Vérifie le câble USB et l\'alimentation. Il est reconnu tout seul en quelques secondes.';
+    btns = [sans];
+  } else if (!ROBOT.recale){
+    titre = 'Le bras doit être recalé';
+    texte = 'Il va bouger pendant environ 20 secondes : éloigne les mains du plateau.';
+    btns = [['Recaler le bras', 'play large', async () => {
+      $('robotErr').classList.remove('show');
+      const e = await recaler();
+      if (PANNE === P){ P.note = e ? causeBras(e) : ''; renderPanne(); }
+    }], sans];
+  } else if (P.debut){ P.fin('retry'); return; }   // recalé : la partie peut commencer
+  else {
+    titre = 'Le bras n\'a pas fini le coup ' + P.coup;
+    texte = `${P.cause}<ol><li>Si la pince tient une pièce, prends-la et touche <b>Ouvrir la pince</b>.</li>
+      <li>Remets les pièces comme avant le coup, puis touche <b>Réessayer</b>.</li></ol>`;
+    btns = [['Réessayer', 'play large', () => P.fin('retry')],
+      ['Ouvrir la pince', 'sec', async () => { P.note = await ouvrirPince() ? 'Pince ouverte.' : 'La pince n\'a pas répondu.'; if (PANNE === P) renderPanne(); }],
+      ['Coup fait à la main', 'sec', () => P.fin('main')], sans];
+  }
+  $('panneTitre').textContent = titre;
+  $('panneTexte').innerHTML = texte + (P.note ? `<b>${P.note}</b>` : '');
+  $('panneBtns').innerHTML = btns.map(b => `<button class="${b[1]}">${b[0]}</button>`).join('');
+  [...$('panneBtns').children].forEach((el, i) => el.onclick = btns[i][2]);
+  $('robotErr').classList.add('show');
+}
+if (ROBOT.serveur){ robotApi('jeu', {}).catch(() => {}).then(robotEtat); setInterval(robotEtat, 1500); }
+
+// Partie partagée : un coup joué sur un autre écran (autre PC) apparaît ici aussi
+function syncPartie(p){
+  if (!p || S.partieN == null || ROBOT.bouge || visible('menu')) return;
+  if (p.n === S.partieN && p.coups.length <= S.hist.length) return;
+  clearTimeout(botTimer); clearTimeout(S.gapT); finDemo();
+  let deb = S.hist.length;
+  if (p.n !== S.partieN){                           // nouvelle partie lancée sur l'autre écran
+    S.gameId++; G = newGame(); deb = 0;
+    Object.assign(S, {hist:[], partieN:p.n, last:null, plies:0, caps:0, t0Game:Date.now()});
+    $('end').classList.remove('show');
+  }
+  let msg = p.coups.length ? '' : 'Nouvelle partie lancée sur l\'autre écran';
+  for (const [from, m] of p.coups.slice(deb)){
+    const pc = G.b[from.r][from.f], next = apply(G, from.f, from.r, m);
+    msg = `Coup joué sur l'autre écran : ${pieceName(pc, false)} ${sqName(from)} → ${sqName({f: m.f, r: m.r})}`;
+    G = next; S.hist.push([from, m]); S.last = {from, to: {f: m.f, r: m.r}}; S.plies++; if (next.captured) S.caps++;
+  }
+  ROBOT.enPlace = false;
+  Object.assign(S, {chars:[], sym:'', move:null, bad:false, vise:null, botThinking:false, locked:false});
+  refresh(); paint(''); toast(msg, 'info');
+  if (!hasMoves(G)) gameOver(inCheck(G, G.turn));
+}
 
 // Joue un coup (du visiteur ou du robot), puis passe la main
 async function finishMove(from, m, byBot){
   const id = S.gameId, p = G.b[from.r][from.f], to = {f: m.f, r: m.r};
-  if (ROBOT.connecte){                            // le vrai bras déplace la pièce avant que le coup soit validé
-    S.locked = true; refresh();
-    $('title').innerHTML = `Le bras joue <b>${sqName(from)} → ${sqName(to)}</b>…`;
-    const plan = robotPlan(G, from, m);
+  ROBOT.enPlace = false;                          // les vraies pièces ne sont plus en position de départ
+  if (ROBOT.avecBras){                            // le vrai bras déplace la pièce avant que le coup soit validé
+    S.locked = true; $('toast').className = '';
+    const plan = robotPlan(G, from, m), coup = `${sqName(from)} → ${sqName(to)}`;
     for (;;){
-      try { await robotJoue(plan, `Coup ${sqName(from)} → ${sqName(to)}`, robotOccupees(G)); break; }
-      catch (err){ if (await robotErreur(err.message) === 'skip') break; }
+      let err;
+      if (!ROBOT.connecte) err = new Error('Dobot non connecté');
+      else try { await robotJoue(plan, coup, robotOccupees(G)); break; } catch (e){ err = e; await robotEtat(); }
       if (id !== S.gameId) return;
+      const choix = await problemeBras(err, {coup});
+      if (id !== S.gameId) return;
+      if (choix === 'menu'){ openMenu(); return; }
+      if (choix === 'sans') ROBOT.avecBras = false;
+      if (choix !== 'retry') break;
     }
     if (id !== S.gameId) return;
   }
@@ -653,27 +973,30 @@ async function finishMove(from, m, byBot){
   let msg = (byBot ? 'Le robot joue ' + pieceName(p, false) : cap(pieceName(p, false))) + ` ${sqName(from)} → ${sqName(to)}`;
   if (m.flag === 'roque' || m.flag === 'grand roque') msg += ` (${m.flag})`;
   if (next.captured) msg += ` et prend ${pieceName(next.captured, false)}`;
-  if (next.promo) msg += ROBOT.connecte ? ', devient une dame (remplace le pion à la main)' : ', devient une dame';
-  G = next; S.last = {from, to}; S.plies++; if (next.captured) S.caps++; S.chars = []; S.move = null; S.locked = true; refresh(); paint('');
-  // Version finale : ici le coup est envoyé à l'Arduino, qui fait bouger le bras
+  if (next.promo) msg += ROBOT.avecBras ? ', devient une dame (remplace le pion à la main)' : ', devient une dame';
+  G = next; S.hist.push([from, m]);
+  if (ROBOT.serveur && S.partieN != null) robotApi('partie', {n: S.partieN, i: S.hist.length - 1, coup: [from, m]}).catch(() => {});
+  S.last = {from, to}; S.plies++; if (next.captured) S.caps++; S.chars = []; S.move = null; S.locked = true; refresh(); paint('');
   const chk = inCheck(G, G.turn);
   if (!hasMoves(G)){ toast(msg, 'ok'); await sleep(1600); if (id === S.gameId) gameOver(chk); return; }
   toast(msg + (chk ? ' : échec au roi !' : ''), byBot ? 'info' : 'ok');
   await sleep(byBot ? 1300 : 1500);
   if (id !== S.gameId) return;
   S.locked = false; refresh(); paint('');
-  maybeBot();
+  maybeBot(); demoSiBesoin();
 }
 
 // Si c'est au robot de jouer : il réfléchit puis joue
 let botTimer;
 function maybeBot(){
-  if (!MODE.vsBot || G.turn !== MODE.botColor || overlayOpen()) return;
+  if (!MODE.vsBot || G.turn !== MODE.botColor) return;
   const id = S.gameId;
   S.botThinking = true; S.locked = true; refresh();
   botTimer = setTimeout(async () => {
     const t0 = performance.now(), mv = botMove(G, MODE.level);
     await sleep(Math.max(0, 900 - (performance.now() - t0)));    // laisse le temps de voir qu'il réfléchit
+    // Une fenêtre est ouverte (« Retourner au menu ? », code) : le robot attend qu'elle se ferme pour jouer
+    while (id === S.gameId && overlayOpen()) await sleep(200);
     if (id !== S.gameId) return;
     S.botThinking = false;
     finishMove({f: mv.f, r: mv.r}, mv.m, true);
@@ -695,7 +1018,8 @@ function gameOver(chk){
 }
 
 // ===== Menu : choix du mode, de la difficulté et de la couleur =====
-const overlayOpen = () => ['menu', 'end', 'pad', 'confirm', 'robotErr'].some(id => $(id).classList.contains('show'));
+const visible = id => $(id).classList.contains('show');
+const overlayOpen = () => ['menu', 'end', 'pad', 'confirm', 'robotErr', 'place', 'present'].some(visible);
 // Réglages du menu : chaque ligne se change avec ‹ › (ou en touchant la ligne)
 const OPT = [
   {label:'Adversaire', vals:() => ['Un joueur', 'Le robot'], get:() => MODE.vsBot ? 1 : 0, set:i => MODE.vsBot = !!i,
@@ -708,15 +1032,21 @@ const OPT = [
    hint:i => i ? 'Tout le coup en morse' : 'Touche la pièce, tape l\'arrivée'},
 ];
 function renderOpts(){
-  $('opts').innerHTML = OPT.map((o, k) => { const i = o.get();
-    return `<div class="opt${o.off && o.off() ? ' off' : ''}" data-k="${k}">
-      <div><div class="on">${o.label}</div><div class="oh">${o.hint(i)}</div></div>
-      <div class="ov"><button class="ar" data-d="-1">‹</button><span>${o.vals()[i]}</span><button class="ar" data-d="1">›</button></div></div>`; }).join('');
+  if (!$('opts').children.length) $('opts').innerHTML = OPT.map((o, k) => `<div class="opt" data-k="${k}">
+      <div><div class="on">${o.label}</div><div class="oh"></div></div>
+      <div class="ov"><button class="ar" data-d="-1">‹</button><span></span><button class="ar" data-d="1">›</button></div></div>`).join('');
+  OPT.forEach((o, k) => {                       // on change seulement les textes : redessiner les boutons couperait leur effet d'appui
+    const row = $('opts').children[k], i = o.get();
+    row.classList.toggle('off', !!(o.off && o.off()));
+    row.querySelector('.oh').textContent = o.hint(i); row.querySelector('.ov span').textContent = o.vals()[i];
+  });
 }
 $('opts').onclick = e => {
   const row = e.target.closest('.opt'); if (!row || row.classList.contains('off')) return;
   const o = OPT[+row.dataset.k], b = e.target.closest('.ar'), n = o.vals().length;
   o.set((o.get() + (b ? +b.dataset.d : 1) + n) % n); renderOpts();
+  const fl = b || row.querySelector('.ar:last-child');       // toucher la ligne = flèche de droite
+  fl.classList.add('appui'); setTimeout(() => fl.classList.remove('appui'), 140);      // visible même sur un toucher très court
 };
 const initMenu = () => { renderOpts(); setLockIcons(); };
 
@@ -730,9 +1060,9 @@ function setLockIcons(){
 }
 function renderDots(){ $('padDots').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < LOCK.entry.length ? 'on' : ''}"></i>`).join(''); }
 function padMsg(t, err){ $('padMsg').textContent = t; $('padMsg').className = 'pad-msg' + (err ? ' err' : ''); }
-function openPad(){
-  LOCK.entry = ''; renderDots();
-  $('padTitle').textContent = LOCK.locked ? 'Mode encadrant' : 'Verrouiller l\'application';
+function openPad(suite){                        // suite : action à faire une fois le code validé (sinon : verrouiller / déverrouiller)
+  LOCK.entry = ''; LOCK.suite = suite || null; renderDots();
+  $('padTitle').textContent = suite || LOCK.locked ? 'Mode encadrant' : 'Verrouiller l\'application';
   padMsg('Code encadrant'); $('pad').classList.add('show');
 }
 function padKey(k){
@@ -746,9 +1076,11 @@ function padKey(k){
 }
 function checkCode(){
   if (LOCK.entry === CODE_ENCADRANT){
-    LOCK.tries = 0; LOCK.locked = !LOCK.locked;
+    LOCK.tries = 0;
+    if (LOCK.suite){ $('pad').classList.remove('show'); LOCK.suite(); return; }
+    LOCK.locked = !LOCK.locked;
     $('pad').classList.remove('show'); setLockIcons(); renderOpts();
-    toast(LOCK.locked ? 'Application verrouillée : impossible de la quitter' : 'Mode encadrant : le bouton « Quitter l\'application » est disponible', LOCK.locked ? 'info' : 'ok');
+    toast(LOCK.locked ? 'Application verrouillée : impossible de la quitter' : 'Mode encadrant : les commandes sont en bas du menu', LOCK.locked ? 'info' : 'ok');
     return;
   }
   LOCK.entry = ''; LOCK.tries++; renderDots();
@@ -762,8 +1094,15 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 $('btnHome').onclick = async () => {
   if (LOCK.locked) return;
   if (!ROBOT.serveur){ toast('Le bras se pilote depuis la Raspberry Pi', 'info'); return; }
-  try { await robotApi('origine', {}); toast('Recalage du bras en cours (environ 20 s)', 'info'); }
-  catch (e){ toast('Bras : ' + e.message, 'err'); }
+  if (ROBOT.bouge) return;
+  if (!ROBOT.connecte){ toast('Le bras n\'est pas connecté : vérifie le câble USB et l\'alimentation', 'err'); return; }
+  const err = await recaler();
+  toast(err ? 'Recalage interrompu. ' + causeBras(err) : 'Bras recalé, prêt à jouer', err ? 'err' : 'ok');
+};
+if ($('btnReglages')) $('btnReglages').onclick = () => {      // bouton retiré de la version Raspberry Pi
+  if (LOCK.locked || ROBOT.bouge) return;
+  if (!ROBOT.serveur){ toast('Lance LANCER_PC.bat pour régler le bras', 'info'); return; }
+  location.href = 'reglages/index.html';
 };
 $('btnQuit').onclick = () => {
   if (LOCK.locked) return;
@@ -778,27 +1117,67 @@ addEventListener('keydown', e => {
 }, true);       // pas de menu clic droit / appui long
 
 
+// Jouer / Rejouer : le bras doit être prêt et les vraies pièces en place avant de commencer
+async function lancerPartie(){
+  if (ROBOT.bouge || PANNE) return;
+  preparerSon();
+  ROBOT.avecBras = ROBOT.serveur && ROBOT.connecte;
+  if (ROBOT.avecBras && !ROBOT.recale && await problemeBras(null, {debut: true}) === 'sans') ROBOT.avecBras = false;
+  if (ROBOT.avecBras && !ROBOT.enPlace){          // la suite : bouton « C'est prêt »
+    $('placeBoard').innerHTML = positionSvg(newGame()); $('place').classList.add('show');
+    return;
+  }
+  startGame();
+}
+$('placeOui').onclick = () => { ROBOT.enPlace = true; $('place').classList.remove('show'); startGame(); };
+$('placeNon').onclick = () => openMenu();
+
 function startGame(){
-  clearTimeout(botTimer); S.gameId++;
+  clearTimeout(botTimer); clearTimeout(S.gapT); S.gameId++;
   const me = MODE.color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : MODE.color;
   MODE.botColor = me === 'w' ? 'b' : 'w';
-  if (ROBOT.serveur) robotApi('nouvelle_partie', {}).catch(() => {});
-  G = newGame(); Object.assign(S, {chars:[], sym:'', move:null, bad:false, last:null, botThinking:false, locked:false, plies:0, caps:0, t0Game:Date.now()});
+  if (ROBOT.serveur){
+    robotApi('nouvelle_partie', {}).catch(() => {});
+    const id = S.gameId;
+    robotApi('partie', {nouvelle: true}).then(p => { if (id === S.gameId) S.partieN = p.n; }).catch(() => {});
+  }
+  G = newGame(); Object.assign(S, {hist:[], partieN:null, chars:[], sym:'', move:null, bad:false, last:null, vise:null, botThinking:false, locked:false, plies:0, caps:0, t0Game:Date.now()});
   $('menu').classList.remove('show'); $('end').classList.remove('show');
   refresh(); paint('');
   if (MODE.vsBot) toast(`Tu joues les ${me === 'w' ? 'Blancs' : 'Noirs'} contre le robot (${LEVELS[MODE.level].name})`, 'info');
-  maybeBot();
+  else if (ROBOT.serveur && !ROBOT.avecBras) toast('Cette partie se joue à l\'écran, sans le bras', 'info');
+  maybeBot(); demoSiBesoin();
 }
-function openMenu(){ clearTimeout(botTimer); S.gameId++; S.botThinking = false; $('end').classList.remove('show'); $('menu').classList.add('show'); }
-$('btnStart').onclick = startGame;
-$('btnAgain').onclick = startGame;
+function openMenu(){
+  clearTimeout(botTimer); clearTimeout(S.gapT); finDemo(); S.gameId++; S.botThinking = false;
+  demoVue = false;                                // prochain visiteur : on remontre comment lire l'arbre
+  for (const id of ['end', 'place', 'confirm', 'pad', 'present']) $(id).classList.remove('show');
+  $('menu').classList.add('show');
+}
+$('btnStart').onclick = lancerPartie;
+$('btnAgain').onclick = lancerPartie;
 $('btnMenu').onclick = () => $('confirm').classList.add('show');      // demande confirmation avant de quitter la partie
 $('confNo').onclick = () => $('confirm').classList.remove('show');
 $('confYes').onclick = () => { $('confirm').classList.remove('show'); openMenu(); };
 $('btnMenu2').onclick = openMenu;
 
+// ===== Visiteur parti : on demande, puis on revient au menu avec les réglages de départ =====
+const MODE_DEPART = Object.assign({}, MODE);
+let dernierGeste = Date.now();
+const signeDeVie = () => { dernierGeste = Date.now(); $('present').classList.remove('show'); };
+addEventListener('pointerdown', signeDeVie, true); addEventListener('keydown', signeDeVie, true);
+setInterval(() => {
+  // Rien à surveiller au menu, quand le bras ou le robot joue, ou quand on attend un encadrant
+  if (!INACTIF || visible('menu') || visible('robotErr') || ROBOT.bouge || S.botThinking){ signeDeVie(); return; }
+  const attente = visible('place') ? 300 : INACTIF;      // replacer les pièces prend du temps
+  const reste = Math.ceil(attente + SURSIS - (Date.now() - dernierGeste) / 1000);
+  if (reste > SURSIS) return;
+  if (reste <= 0 || visible('end')){ Object.assign(MODE, MODE_DEPART); openMenu(); renderOpts(); return; }
+  $('presentSec').textContent = reste; $('present').classList.add('show');
+}, 500);
+
 const tap = $('tap');
-tap.addEventListener('pointerdown', e => { tap.setPointerCapture(e.pointerId); press(); });
+tap.addEventListener('pointerdown', e => { tap.setPointerCapture(e.pointerId); press(e); });
 tap.addEventListener('pointerup', release);
 tap.addEventListener('pointercancel', release);
 // Clavier pour tester sur PC : Espace = touche morse, Retour = effacer, Entrée = valider
@@ -807,11 +1186,11 @@ addEventListener('keydown', e => {
     if (/^[0-9]$/.test(e.key)) padKey(e.key); else if (e.key === 'Backspace') padKey('del'); else if (e.key === 'Escape') padKey('x');
     return;
   }
-  if (e.code === 'Space'){ e.preventDefault(); if (!e.repeat) press(); }
+  if (e.code === 'Space'){ e.preventDefault(); if (!e.repeat) press(e); }
   if (e.code === 'Backspace') $('btnDel').click();
   if (e.code === 'Enter' && !$('btnOk').disabled) $('btnOk').click();
 });
-addEventListener('keyup', e => { if (e.code === 'Space') release(); });
+addEventListener('keyup', e => { if (e.code === 'Space') release(e); });
 
 // ===== Règles des échecs : l'application connaît la position de chaque pièce =====
 const FILES = 'ABCDEFGH';
@@ -1088,19 +1467,53 @@ function reject(msg, keep){
 // ===== Mini échiquier : la vraie position + les cases possibles =====
 const BC = 37, BO = 16;          // taille d'une case et marge des chiffres (échiquier tactile)
 $('board').addEventListener('pointerdown', e => {
-  if (!MODE.fast || S.locked || S.sym || overlayOpen()) return;
+  if (S.demo){ finDemo(); return; }
+  if (!MODE.fast || S.locked || S.down || overlayOpen()) return;
   const rc = $('board').getBoundingClientRect();
   const x = (e.clientX - rc.left) / rc.width * 312, y = (e.clientY - rc.top) / rc.height * 312;
   const f = Math.floor((x - BO) / BC), r = 7 - Math.floor(y / BC);
   if (!inside(f, r)) return;
-  const q = {f, r}, err = fromError(G, q);
+  const q = {f, r};
+  if (S.chars.length >= 2 && colorOf(G.b[r][f]) !== G.turn){ viser(q); return; }   // pièce déjà choisie : il montre sa case d'arrivée
+  const err = fromError(G, q);
   if (err){ toast(err, 'err'); return; }
   clearTimeout(S.gapT);
-  S.chars = [FILES[f], String(r + 1)]; S.move = null; S.bad = false;
+  S.chars = [FILES[f], String(r + 1)]; S.sym = ''; S.move = null; S.bad = false; S.vise = null;
   paint(''); refresh();
+  if (!demoVue){ demo(); return; }
   toast(`${cap(pieceName(G.b[r][f], false))} en ${sqName(q)} : tape sa case d'arrivée en morse`, 'info');
 });
+// Le visiteur touche sa case d'arrivée : le coup se tape quand même en morse, on lui montre le chemin dans l'arbre
+function viser(q){
+  const from = parseSq(S.chars[0] + S.chars[1]), nom = sqName(q);
+  if (!legal(G, from.f, from.r).some(m => m.f === q.f && m.r === q.r)){ toast(why(G, from, q), 'err'); return; }
+  if (S.chars.length === 4 && S.chars[2] + S.chars[3] === nom){ toast('C\'est bon : appuie sur Valider', 'ok'); return; }
+  clearTimeout(S.gapT);
+  const garde = S.chars.length === 3 && S.chars[2] === FILES[q.f] ? 3 : 2;      // colonne déjà tapée : il reste le chiffre
+  S.chars = S.chars.slice(0, garde); S.sym = ''; S.move = null; S.bad = false; S.vise = q;
+  paint(''); refresh();
+  toast(`Oui, ${nom} ! Tape-la en morse : ${garde === 3 ? 'il reste le ' + nom[1] : 'commence par ' + nom[0]}`, 'ok');
+}
 const SOLID = {K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟'};
+const PIECE = 'font-size="31" font-family="Segoe UI Symbol, DejaVu Sans, Noto Sans Symbols2, FreeSerif, serif" text-anchor="middle" dominant-baseline="central" paint-order="stroke"';
+const pieceSvg = (p, x, y) => `<text x="${x + BC / 2}" y="${y + BC / 2 + 1}" ${PIECE} ` + (colorOf(p) === 'w'
+  ? 'fill="#fbfaf6" stroke="#1d2233" stroke-width="1"' : 'fill="#121620" stroke="#e9edf6" stroke-width=".5"') + `>${SOLID[p.toUpperCase()]}&#xFE0E;</text>`;
+function reperesSvg(){                          // lettres et chiffres autour de l'échiquier
+  let s = '';
+  for (let i = 0; i < 8; i++){
+    s += `<text x="${BO + i * BC + BC / 2}" y="${8 * BC + 13}" font-size="10" fill="#8e98b4" text-anchor="middle">${FILES[i]}</text>`;
+    s += `<text x="7" y="${(7 - i) * BC + BC / 2 + 4}" font-size="10" fill="#8e98b4" text-anchor="middle">${i + 1}</text>`;
+  }
+  return s;
+}
+function positionSvg(st){                       // échiquier simple, pour replacer les vraies pièces
+  let s = '';
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++){
+    const x = BO + f * BC, y = (7 - r) * BC;
+    s += `<rect x="${x}" y="${y}" width="${BC}" height="${BC}" fill="${(f + r) % 2 ? '#c3cadb' : '#76819f'}"/>` + (st.b[r][f] ? pieceSvg(st.b[r][f], x, y) : '');
+  }
+  return s + reperesSvg();
+}
 function drawBoard(){
   const c = BC, o = BO;
   const [f1, r1, f2, r2] = S.chars;
@@ -1121,9 +1534,8 @@ function drawBoard(){
     if (checkSq && checkSq.f === f && checkSq.r === r) s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="url(#chk)"/>`;
     if (ov) s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="${ov}"/>`;
     const p = G.b[r][f];
-    if (p) s += colorOf(p) === 'w'
-      ? `<text x="${x + c / 2}" y="${y + c / 2 + 1}" font-size="31" font-family="Segoe UI Symbol, DejaVu Sans, Noto Sans Symbols2, FreeSerif, serif" text-anchor="middle" dominant-baseline="central" fill="#fbfaf6" stroke="#1d2233" stroke-width="1" paint-order="stroke">${SOLID[p]}&#xFE0E;</text>`
-      : `<text x="${x + c / 2}" y="${y + c / 2 + 1}" font-size="31" font-family="Segoe UI Symbol, DejaVu Sans, Noto Sans Symbols2, FreeSerif, serif" text-anchor="middle" dominant-baseline="central" fill="#121620" stroke="#e9edf6" stroke-width=".5" paint-order="stroke">${SOLID[p.toUpperCase()]}&#xFE0E;</text>`;
+    if (p) s += pieceSvg(p, x, y);
+    if (S.vise && S.vise.f === f && S.vise.r === r) s += `<rect x="${x + 2}" y="${y + 2}" width="${c - 4}" height="${c - 4}" fill="none" stroke="#0c7a43" stroke-width="4"/>`;
   }
   if (S.chars.length < 4) for (const m of dests){
     const x = o + m.f * c + c / 2, y = (7 - m.r) * c + c / 2;
@@ -1131,10 +1543,7 @@ function drawBoard(){
       ? `<circle cx="${x}" cy="${y}" r="15" fill="none" stroke="#1f9e5e" stroke-width="3"/>`
       : `<circle cx="${x}" cy="${y}" r="6" fill="#1f9e5e"/>`;
   }
-  for (let i = 0; i < 8; i++){
-    s += `<text x="${o + i * c + c / 2}" y="${8 * c + 13}" font-size="10" fill="#8e98b4" text-anchor="middle">${FILES[i]}</text>`;
-    s += `<text x="7" y="${(7 - i) * c + c / 2 + 4}" font-size="10" fill="#8e98b4" text-anchor="middle">${i + 1}</text>`;
-  }
+  s += reperesSvg();
   if (from && to){
     const col = S.bad ? '#ff4b5c' : '#38d98a';
     const X = q => o + q.f * c + c / 2, Y = q => (7 - q.r) * c + c / 2;
@@ -1143,15 +1552,16 @@ function drawBoard(){
   }
   $('board').innerHTML = s;
   const who = G.turn === 'w' ? 'Blancs' : 'Noirs';
-  $('turn').innerHTML = (!MODE.vsBot ? `Aux <b>${who}</b> de jouer`
+  $('turn').innerHTML = ROBOT.bouge ? 'Le bras déplace les pièces' : (!MODE.vsBot ? `Aux <b>${who}</b> de jouer`
     : G.turn === MODE.botColor ? `Au <b>robot</b> de jouer (${who})` : `À <b>toi</b> de jouer (${who})`)
-    + (checkSq ? ' <span class="chk">ÉCHEC !</span>' : '') + brasHtml();
+    + (checkSq ? ' <span class="chk">ÉCHEC !</span>' : '') + brasHtml(true);
 }
 
 // ===== Mise à l'échelle de la scène 800x480 =====
 function fit(){ const k = Math.min(innerWidth / 800, innerHeight / 480);
   $('stage').style.transform = `translate(-50%,-50%) scale(${k})`; }
 addEventListener('resize', fit); fit();
+svg.style.setProperty('--gap', GAP + 'ms');
 initMenu(); refresh();
 </script>
 </body>

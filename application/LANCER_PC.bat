@@ -7,9 +7,12 @@ python -c "import serial" 2>nul || (
 )
 echo.
 echo  1. Branche le Dobot en USB et allume-le : il est detecte tout seul (quelques secondes).
-echo  2. Dans l'application : cadenas, code 4719, puis "Recaler le bras" (environ 20 s).
+echo  2. Dans l'application : Jouer, "Je suis encadrant", code 4719, puis "Recaler le bras" (environ 20 s).
 echo  3. Joue un coup : le bras le fait. Ferme cette fenetre pour tout arreter.
 echo.
 start "" http://127.0.0.1:8080/index.html
-python pi\serveur.py 8080
+echo  Tes collegues : http://ADRESSE-IP-DE-CE-PC:8080/index.html (meme reseau)
+ipconfig | findstr /i "IPv4"
+echo.
+python pi\serveur.py 8080 reseau
 pause

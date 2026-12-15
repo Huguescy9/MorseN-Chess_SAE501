@@ -1,29 +1,46 @@
 {
   "A1": [
-    156.5,
-    77.0
+    151.5,
+    79.0
   ],
   "H8": [
-    310.5,
-    -77.0
+    300.4,
+    -76.9
   ],
   "H1": [
-    156.5,
-    -77.0
+    148.0,
+    -73.4
   ],
   "A8": [
-    310.5,
-    77.0
+    303.9,
+    75.5
   ],
   "defausse": [
-    171.0,
-    121.0
+    175.0,
+    120.0
   ],
-  "z_prise": -25.0,
+  "z_prise": -8.0,
   "z_haut": 30.0,
-  "r": 0.0,
+  "r": -0.0,
   "outil": "pince",
   "vitesse": 40,
-  "calibres": [],
+  "calibres": [
+    "A1",
+    "H1",
+    "H8",
+    "A8",
+    "z_prise"
+  ],
+  "pince": {
+    "rotation_auto": false,
+    "angle_r0": 180.0,
+    "verin_debut": 12.0,
+    "verin_fin": 55.0,
+    "verin_demi_largeur": 13.0,
+    "doigts_demi_longueur": 20.0,
+    "doigts_demi_largeur": 5.0,
+    "rayon_piece": 10.0,
+    "rotation_max": 125.0
+  },
   "defausse_par_rangee": 4
 }
