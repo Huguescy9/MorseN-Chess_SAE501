@@ -212,7 +212,7 @@
   .ov span{min-width:104px;text-align:center;font-size:14px;font-weight:600;color:var(--acc2)}
   button.ar{flex:none;width:30px;height:30px;border-radius:7px;border:none;background:rgba(255,255,255,.07);
     color:#cfd6e4;font-size:19px;line-height:1;padding:0 0 2px}
-  button.ar:active{background:rgba(255,255,255,.16)}
+  button.ar:active,button.ar.appui{background:rgba(255,255,255,.3);transform:scale(.86)}
   button.play{flex:none;width:100%;height:50px;margin-top:22px;border:none;border-radius:10px;
     background:var(--acc);color:#1a1000;font-size:16px;font-weight:700;letter-spacing:.02em}
   button.play:active{transform:scale(.98)}
@@ -239,7 +239,7 @@
     border-radius:8px;background:transparent;border:1px solid var(--line2);color:var(--mute)}
   button.lockbtn.on{color:var(--acc2);border-color:rgba(245,165,36,.5)}
   /* Application verrouillée : on joue, mais pas de menu, pas de réglages, pas de sortie */
-  body.locked #btnQuit, body.locked #btnHome{display:none}
+  body.locked #btnQuit, body.locked #btnHome, body.locked #btnReglages{display:none}
   button.quit{flex:none;height:auto;padding:0;margin-left:14px;border:none;background:none;color:#8f99ae;font-size:11px;text-decoration:underline}
   .home-lock{position:absolute;top:16px;right:16px;z-index:2;background:rgba(10,14,23,.55)!important}
   #lock{z-index:20} #pad{z-index:30;background:rgba(4,6,11,.72)}
@@ -276,7 +276,8 @@
   .place-row{position:absolute;left:424px;top:358px;width:342px;display:flex}
   .place-row button{height:56px;margin:0;flex:1} .place-row button.play{flex:2;width:auto;margin:0 0 0 12px;height:56px}
   .bras{margin-left:8px;font-size:11.5px;color:var(--mute)} .bras i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
-  button.quit+button.quit{margin-left:10px}
+  body:not(.locked) .home-foot .lieu{display:none}
+  .home-foot button.quit{font-size:13px;padding:6px 0;margin-left:0;white-space:nowrap} .home-foot button.quit+button.quit{margin-left:16px}
   .conf-card{width:360px;padding:22px 22px 18px}
   .conf-text{font-size:13.5px;color:#aeb6c8;margin-top:8px}
   .conf-row{display:flex;margin-top:20px} .conf-row button{flex:1;height:46px;margin-top:0;font-size:14.5px}
@@ -343,7 +344,7 @@
       <div class="opts" id="opts"></div>
       <button id="btnStart" class="play">Jouer</button>
       <div class="home-bras" id="brasMenu"></div>
-      <div class="home-foot">IUT de La Réunion · Fête de la Science<button id="btnHome" class="quit">Recaler le bras</button><button id="btnQuit" class="quit">Quitter l'application</button></div>
+      <div class="home-foot"><span class="lieu">IUT de La Réunion · Fête de la Science</span><button id="btnHome" class="quit">Recaler le bras</button><button id="btnReglages" class="quit">Réglages du bras</button><button id="btnQuit" class="quit">Quitter</button></div>
     </div>
   </div>
 
@@ -421,7 +422,7 @@ const CODE_ENCADRANT = '4719';   // code à 4 chiffres du mode encadrant (permet
 const DEMARRE_VERROUILLE = true;  // au démarrage : verrouillée (on ne peut pas quitter l'application)
 const DOT_MAX = 300;   // ms : appui plus court = point, plus long = trait
 const GAP     = 1800;  // ms de pause = fin de la lettre (un anneau se vide autour de la lettre)
-const INACTIF = 60;    // s sans toucher l'écran avant de demander « Tu es toujours là ? »
+const INACTIF = 0;     // s sans toucher l'écran avant de demander « Tu es toujours là ? » (0 = jamais)
 const SURSIS  = 20;    // s pour répondre avant le retour au menu
 const REPLAY  = {dot:140, dash:420, pause:140};
 
@@ -773,7 +774,8 @@ async function robotEtat(){
   try {
     const e = await robotApi('etat');
     ROBOT.rates = 0; ROBOT.connecte = e.connecte; ROBOT.recale = e.recale;
-    if (e.tache && !e.tache.fini && !ROBOT.bouge && !PANNE) finirGeste();       // page rechargée pendant un mouvement
+    if (e.tache && !e.tache.fini && !ROBOT.bouge && !PANNE) finirGeste();
+    syncPartie(e.partie);       // page rechargée pendant un mouvement
   } catch (e){ if (++ROBOT.rates >= ESSAIS) ROBOT.connecte = false; }
   if (PANNE && PANNE.encadrant && !ROBOT.bouge && avant !== ROBOT.connecte + '/' + ROBOT.recale) renderPanne();
   $('brasMenu').innerHTML = brasHtml();
@@ -922,7 +924,30 @@ function renderPanne(){
   [...$('panneBtns').children].forEach((el, i) => el.onclick = btns[i][2]);
   $('robotErr').classList.add('show');
 }
-if (ROBOT.serveur){ robotEtat(); setInterval(robotEtat, 3000); }
+if (ROBOT.serveur){ robotApi('jeu', {}).catch(() => {}).then(robotEtat); setInterval(robotEtat, 1500); }
+
+// Partie partagée : un coup joué sur un autre écran (autre PC) apparaît ici aussi
+function syncPartie(p){
+  if (!p || S.partieN == null || ROBOT.bouge || visible('menu')) return;
+  if (p.n === S.partieN && p.coups.length <= S.hist.length) return;
+  clearTimeout(botTimer); clearTimeout(S.gapT); finDemo();
+  let deb = S.hist.length;
+  if (p.n !== S.partieN){                           // nouvelle partie lancée sur l'autre écran
+    S.gameId++; G = newGame(); deb = 0;
+    Object.assign(S, {hist:[], partieN:p.n, last:null, plies:0, caps:0, t0Game:Date.now()});
+    $('end').classList.remove('show');
+  }
+  let msg = p.coups.length ? '' : 'Nouvelle partie lancée sur l\'autre écran';
+  for (const [from, m] of p.coups.slice(deb)){
+    const pc = G.b[from.r][from.f], next = apply(G, from.f, from.r, m);
+    msg = `Coup joué sur l'autre écran : ${pieceName(pc, false)} ${sqName(from)} → ${sqName({f: m.f, r: m.r})}`;
+    G = next; S.hist.push([from, m]); S.last = {from, to: {f: m.f, r: m.r}}; S.plies++; if (next.captured) S.caps++;
+  }
+  ROBOT.enPlace = false;
+  Object.assign(S, {chars:[], sym:'', move:null, bad:false, vise:null, botThinking:false, locked:false});
+  refresh(); paint(''); toast(msg, 'info');
+  if (!hasMoves(G)) gameOver(inCheck(G, G.turn));
+}
 
 // Joue un coup (du visiteur ou du robot), puis passe la main
 async function finishMove(from, m, byBot){
@@ -949,7 +974,9 @@ async function finishMove(from, m, byBot){
   if (m.flag === 'roque' || m.flag === 'grand roque') msg += ` (${m.flag})`;
   if (next.captured) msg += ` et prend ${pieceName(next.captured, false)}`;
   if (next.promo) msg += ROBOT.avecBras ? ', devient une dame (remplace le pion à la main)' : ', devient une dame';
-  G = next; S.last = {from, to}; S.plies++; if (next.captured) S.caps++; S.chars = []; S.move = null; S.locked = true; refresh(); paint('');
+  G = next; S.hist.push([from, m]);
+  if (ROBOT.serveur && S.partieN != null) robotApi('partie', {n: S.partieN, i: S.hist.length - 1, coup: [from, m]}).catch(() => {});
+  S.last = {from, to}; S.plies++; if (next.captured) S.caps++; S.chars = []; S.move = null; S.locked = true; refresh(); paint('');
   const chk = inCheck(G, G.turn);
   if (!hasMoves(G)){ toast(msg, 'ok'); await sleep(1600); if (id === S.gameId) gameOver(chk); return; }
   toast(msg + (chk ? ' : échec au roi !' : ''), byBot ? 'info' : 'ok');
@@ -1005,15 +1032,21 @@ const OPT = [
    hint:i => i ? 'Tout le coup en morse' : 'Touche la pièce, tape l\'arrivée'},
 ];
 function renderOpts(){
-  $('opts').innerHTML = OPT.map((o, k) => { const i = o.get();
-    return `<div class="opt${o.off && o.off() ? ' off' : ''}" data-k="${k}">
-      <div><div class="on">${o.label}</div><div class="oh">${o.hint(i)}</div></div>
-      <div class="ov"><button class="ar" data-d="-1">‹</button><span>${o.vals()[i]}</span><button class="ar" data-d="1">›</button></div></div>`; }).join('');
+  if (!$('opts').children.length) $('opts').innerHTML = OPT.map((o, k) => `<div class="opt" data-k="${k}">
+      <div><div class="on">${o.label}</div><div class="oh"></div></div>
+      <div class="ov"><button class="ar" data-d="-1">‹</button><span></span><button class="ar" data-d="1">›</button></div></div>`).join('');
+  OPT.forEach((o, k) => {                       // on change seulement les textes : redessiner les boutons couperait leur effet d'appui
+    const row = $('opts').children[k], i = o.get();
+    row.classList.toggle('off', !!(o.off && o.off()));
+    row.querySelector('.oh').textContent = o.hint(i); row.querySelector('.ov span').textContent = o.vals()[i];
+  });
 }
 $('opts').onclick = e => {
   const row = e.target.closest('.opt'); if (!row || row.classList.contains('off')) return;
   const o = OPT[+row.dataset.k], b = e.target.closest('.ar'), n = o.vals().length;
   o.set((o.get() + (b ? +b.dataset.d : 1) + n) % n); renderOpts();
+  const fl = b || row.querySelector('.ar:last-child');       // toucher la ligne = flèche de droite
+  fl.classList.add('appui'); setTimeout(() => fl.classList.remove('appui'), 140);      // visible même sur un toucher très court
 };
 const initMenu = () => { renderOpts(); setLockIcons(); };
 
@@ -1047,7 +1080,7 @@ function checkCode(){
     if (LOCK.suite){ $('pad').classList.remove('show'); LOCK.suite(); return; }
     LOCK.locked = !LOCK.locked;
     $('pad').classList.remove('show'); setLockIcons(); renderOpts();
-    toast(LOCK.locked ? 'Application verrouillée : impossible de la quitter' : 'Mode encadrant : le bouton « Quitter l\'application » est disponible', LOCK.locked ? 'info' : 'ok');
+    toast(LOCK.locked ? 'Application verrouillée : impossible de la quitter' : 'Mode encadrant : les commandes sont en bas du menu', LOCK.locked ? 'info' : 'ok');
     return;
   }
   LOCK.entry = ''; LOCK.tries++; renderDots();
@@ -1065,6 +1098,11 @@ $('btnHome').onclick = async () => {
   if (!ROBOT.connecte){ toast('Le bras n\'est pas connecté : vérifie le câble USB et l\'alimentation', 'err'); return; }
   const err = await recaler();
   toast(err ? 'Recalage interrompu. ' + causeBras(err) : 'Bras recalé, prêt à jouer', err ? 'err' : 'ok');
+};
+if ($('btnReglages')) $('btnReglages').onclick = () => {      // bouton retiré de la version Raspberry Pi
+  if (LOCK.locked || ROBOT.bouge) return;
+  if (!ROBOT.serveur){ toast('Lance LANCER_PC.bat pour régler le bras', 'info'); return; }
+  location.href = 'reglages/index.html';
 };
 $('btnQuit').onclick = () => {
   if (LOCK.locked) return;
@@ -1098,8 +1136,12 @@ function startGame(){
   clearTimeout(botTimer); clearTimeout(S.gapT); S.gameId++;
   const me = MODE.color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : MODE.color;
   MODE.botColor = me === 'w' ? 'b' : 'w';
-  if (ROBOT.serveur) robotApi('nouvelle_partie', {}).catch(() => {});
-  G = newGame(); Object.assign(S, {chars:[], sym:'', move:null, bad:false, last:null, vise:null, botThinking:false, locked:false, plies:0, caps:0, t0Game:Date.now()});
+  if (ROBOT.serveur){
+    robotApi('nouvelle_partie', {}).catch(() => {});
+    const id = S.gameId;
+    robotApi('partie', {nouvelle: true}).then(p => { if (id === S.gameId) S.partieN = p.n; }).catch(() => {});
+  }
+  G = newGame(); Object.assign(S, {hist:[], partieN:null, chars:[], sym:'', move:null, bad:false, last:null, vise:null, botThinking:false, locked:false, plies:0, caps:0, t0Game:Date.now()});
   $('menu').classList.remove('show'); $('end').classList.remove('show');
   refresh(); paint('');
   if (MODE.vsBot) toast(`Tu joues les ${me === 'w' ? 'Blancs' : 'Noirs'} contre le robot (${LEVELS[MODE.level].name})`, 'info');
@@ -1126,7 +1168,7 @@ const signeDeVie = () => { dernierGeste = Date.now(); $('present').classList.rem
 addEventListener('pointerdown', signeDeVie, true); addEventListener('keydown', signeDeVie, true);
 setInterval(() => {
   // Rien à surveiller au menu, quand le bras ou le robot joue, ou quand on attend un encadrant
-  if (visible('menu') || visible('robotErr') || ROBOT.bouge || S.botThinking){ signeDeVie(); return; }
+  if (!INACTIF || visible('menu') || visible('robotErr') || ROBOT.bouge || S.botThinking){ signeDeVie(); return; }
   const attente = visible('place') ? 300 : INACTIF;      // replacer les pièces prend du temps
   const reste = Math.ceil(attente + SURSIS - (Date.now() - dernierGeste) / 1000);
   if (reste > SURSIS) return;

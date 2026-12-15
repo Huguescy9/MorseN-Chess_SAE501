@@ -43,6 +43,9 @@ def main():
     src = re.sub(r"inset:0(?=[;}])", "top:0;right:0;bottom:0;left:0", src)
     src = src.replace("</style>", COMPAT_CSS + "</style>", 1)
 
+    # La page de réglages du bras (reglages/) s'utilise sur un PC : son navigateur doit être récent
+    src = src.replace('<button id="btnReglages" class="quit">Réglages du bras</button>', "", 1)
+
     # JavaScript : conversion par esbuild pour Chromium 56
     a = src.index("<script>") + len("<script>")
     b = src.rindex("</script>")

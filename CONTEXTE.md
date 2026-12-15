@@ -1,11 +1,11 @@
 # MorseN'Chess (SAE501) : où en est le projet
 
-*Point au 4 décembre 2026*
+*Point au 15 décembre 2026*
 
 ## En bref
 - **On a changé de bras : on utilise maintenant un Dobot Magician.** Le bras à 6 servos et l'Arduino sont abandonnés.
-- **Un programme de pilotage du Dobot est prêt** (dossier `dobot/`) : une page web pour déplacer le bras, calibrer l'échiquier et jouer des coups d'échecs.
-- **Il n'a été testé qu'en simulation.** Le premier essai sur le vrai Dobot reste à faire.
+- **Tout est dans `application/`** : le jeu en morse de l'écran tactile et une page de réglages du bras (pilotage, calibrage, coups d'essai), sur un seul serveur. L'ancien dossier `dobot/` a été retiré le 15 décembre 2026.
+- **Calibrage fait sur le vrai plateau** le 15 décembre 2026 (voir `application/README.md`).
 
 ## Le projet (rappel)
 Un bras robotisé joue aux échecs à partir d'un coup tapé en morse. C'est pour la Fête de la Science et les JPO de l'IUT de La Réunion (référents : M. Cominelli et M. Faucon).
@@ -23,26 +23,9 @@ Bouton morse ──► Raspberry Pi (décodage morse, vérification du coup, éc
 
 Le logiciel du constructeur (DobotStudio / DobotLab) peut servir pour des essais, mais il ne sait ni lire le morse ni vérifier un coup d'échecs. D'où notre propre programme.
 
-## Le programme `dobot/`
+## Le programme
 
-| Fichier | Rôle |
-|---|---|
-| `dobot.py` | Communication USB avec le Dobot (protocole série officiel), plus un **Dobot simulé** pour tester sans matériel |
-| `serveur.py` | Petit serveur web local qui reçoit les ordres de la page et pilote le Dobot |
-| `web/` | La page web : pilotage, calibrage, partie d'échecs |
-| `LANCER.bat` | Lancement en double-clic (installe `pyserial` si besoin et ouvre la page) |
-
-**Lancer le programme :** brancher le Dobot en USB, l'allumer, double-cliquer sur `dobot/LANCER.bat`. La page s'ouvre sur http://localhost:8000. Ensuite : choisir le port, **Connecter**, puis **Origine (Home)**. Le Dobot se recale pendant environ 20 s, à refaire après chaque allumage. Sans le Dobot, choisir **Simulation**.
-
-**Onglet Pilotage**
-- Déplacement avec des boutons ou le clavier : flèches pour X/Y, Page ↑/↓ pour Z, touche V pour la pince.
-- Vue de dessus avec la portée du Dobot ; les cases hors de portée apparaissent en rouge.
-- Calibrage : on amène la pince au centre de **A1, H1 et A8**, et les 61 autres cases sont calculées. On enregistre aussi la défausse (où poser les pièces prises), la hauteur de prise et la hauteur sûre. Le tout est stocké dans `dobot/calibration.json`.
-
-**Onglet Échecs**
-- Plateau avec les règles complètes (bibliothèque chess.js) et le coup affiché en morse.
-- **Jouer ce coup avec le Dobot** enchaîne : monter, aller à la case de départ, descendre, fermer la pince, monter, aller à l'arrivée, descendre, ouvrir. Les prises, le roque et la prise en passant sont gérés.
-- **Mode test** : on clique une case et le bras va se placer au-dessus. Ça sert à vérifier le calibrage.
+Voir [`application/README.md`](application/README.md). Lancer : brancher le Dobot en USB, l'allumer **bras levé**, double-cliquer sur `application/LANCER_PC.bat`. Réglages du bras : menu, cadenas, code encadrant, **Réglages du bras**, puis **Recaler (Origine)** une fois après chaque allumage.
 
 **Sécurité**
 - Bouton **ARRÊT** ou touche Échap.

@@ -2,7 +2,7 @@
  * MorseN'Chess – onglet Échecs (version Dobot)
  * - Plateau jouable, règles vérifiées par chess.js
  * - Coup traduit en morse (ce que le visiteur tapera sur la Raspberry Pi)
- * - Le coup est découpé en déplacements de pièces, envoyés à serveur.py
+ * - Le coup est découpé en déplacements de pièces, envoyés à pi/serveur.py
  * Utilise depuis index.html : etat, api(), logLocal(), posCase(), atteignable()
  */
 
@@ -138,7 +138,7 @@ async function executerSurBras(m) {
 }
 
 // ---------- Boutons ----------
-$e("btnNouv").onclick = () => { jeu.reset(); dernier = null; selection = null; cibles = []; $e("etapes").innerHTML = ""; dessiner(); };
+$e("btnNouv").onclick = () => { api("nouvelle_partie", {}).catch(() => {}); jeu.reset(); dernier = null; selection = null; cibles = []; $e("etapes").innerHTML = ""; dessiner(); };
 $e("btnAnnul").onclick = () => { jeu.undo(); const h = jeu.history({ verbose: true }); dernier = h[h.length - 1] || null; selection = null; cibles = []; dessiner(); };
 $e("btnBras").onclick = () => dernier && executerSurBras(dernier);
 $e("modeTest").onchange = () => { selection = null; cibles = []; dessiner(); };

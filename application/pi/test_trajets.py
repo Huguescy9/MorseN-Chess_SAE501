@@ -3,6 +3,7 @@ import math, time
 import serveur, dobot
 
 journal = []
+serveur.sauver_calib = lambda: None
 class Espion(dobot.DobotSimule):
     def __init__(self):
         dobot.DobotSimule.__init__(self); self.vitesse_mm_s = 5000.0
@@ -19,32 +20,11 @@ for f in "abcdefgh":
     for rg in "12345678":
         x, y = serveur.position_case(f + rg)
         try:
-            for z in (serveur.calib["z_haut"], serveur.calib["z_prise"]): dobot.verifier_atteignable(x, y, z)
+            serveur.dessus(x, y)
+            dobot.verifier_atteignable(x, y, serveur.calib["z_prise"])
         except dobot.ErreurDobot:
             hors.append((f + rg).upper())
 print("Avec calibration.json actuel (case {:.1f} mm) : {} cases hors de portée : {}".format(serveur.taille_case(), len(hors), " ".join(hors)))
-# Plus grande case pour laquelle les 64 cases sont atteignables (plateau centré devant le Dobot)
-def plateau(s, x0, zp=-40.0, zh=20.0):
-    d = 3.5 * s
-    c = dict(serveur.CALIB_DEFAUT); c.update({"A1": [x0, d], "H1": [x0, -d], "A8": [x0 + 7 * s, d], "H8": [x0 + 7 * s, -d], "z_prise": zp, "z_haut": zh})
-    return c
-def tout_atteignable(c):
-    serveur.calib = c
-    for f in "abcdefgh":
-        for rg in "12345678":
-            x, y = serveur.position_case(f + rg)
-            for z in (c["z_haut"], c["z_prise"]):
-                try: dobot.verifier_atteignable(x, y, z)
-                except dobot.ErreurDobot: return False
-    return True
-meilleur = None
-for s10 in range(150, 320, 5):
-    s = s10 / 10
-    for x0 in range(120, 260, 2):
-        if tout_atteignable(plateau(s, x0)): meilleur = (s, x0); break
-print("Plus grande case atteignable partout (z_prise=-40, z_haut=20) : {} mm, rangée 1 à x={} mm du Dobot".format(*meilleur) if meilleur else "aucune")
-s, x0 = meilleur
-serveur.calib = plateau(s - 1, x0 + 3)   # plateau de test, un peu sous la limite
 serveur.bras = Espion(); serveur.recale = True
 c = serveur.calib
 zh, zp = c["z_haut"], c["z_prise"]
@@ -65,7 +45,9 @@ def verifier(j, nom):
         horiz = math.hypot(x1 - x0, y1 - y0)
         if mode == dobot.MOVJ and serveur.z_min_articulaire((x0, y0, z0), (x1, y1, z1)) < zh - 1:
             print("  ERREUR : la courbe du mouvement articulaire descend sous la hauteur sûre", e); ok = False
-        if horiz > 0.5 and min(z0, z1) < zh - 0.5:
+        # près de la base, le bras finit de monter en s'écartant de quelques mm (serveur.dessus)
+        pres_base = horiz <= serveur.ECART_MAX + 1 and min(z0, z1) >= zp + serveur.HAUTEUR_PIECE - 0.5
+        if horiz > 0.5 and min(z0, z1) < zh - 0.5 and not pres_base:
             print("  ERREUR : déplacement horizontal à basse hauteur", e); ok = False
         if horiz <= 0.5 and abs(z1 - z0) > 0.5 and mode != dobot.MOVL:
             print("  ERREUR : montée/descente pas en ligne droite", e); ok = False
@@ -82,7 +64,7 @@ def verifier(j, nom):
     print("   " + " > ".join(seq))
     return ok
 
-r = all([
+r = not hors and all([
     verifier(jouer([["g1", "f3"]]), "Coup simple G1→F3"),
     verifier(jouer([["d5", "defausse"], ["e4", "d5"]]), "Prise E4xD5 (pièce prise vers la défausse)"),
     verifier(jouer([["e1", "g1"], ["h1", "f1"]]), "Petit roque"),
