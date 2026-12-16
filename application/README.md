@@ -53,6 +53,7 @@ Dans le menu du jeu : cadenas, code encadrant, puis **Réglages du bras**, en ba
 
 - **Recaler (Origine)** : grand trajet jusqu'à la butée du Dobot. Nécessaire après l'allumage du bras, après une reconnexion, ou s'il a forcé.
 - **Position de repos** : remonte et revient devant la base, sans recalage.
+- **Calibrer le plateau** : amener la pince au centre de n'importe quelle case (avec une pièce), écrire la case (ou la toucher en « Mode test »), puis « Enregistrer cette case ». Le plateau est recalculé pour passer au plus près de toutes les cases mesurées ; l'écart de chacune est affiché, en rouge au-delà de 2 mm. Mesurer des cases éloignées (A1, H8, B8, G1…).
 - Les positions sont enregistrées dans `pi/calibration.json`, le même fichier que le jeu. Il faut ensuite le copier sur la Raspberry Pi, où cette page n'est pas disponible.
 - Après des essais, remettre les pièces en place avant de relancer une partie.
 

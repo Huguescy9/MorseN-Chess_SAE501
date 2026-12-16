@@ -42,5 +42,19 @@
     "rayon_piece": 10.0,
     "rotation_max": 125.0
   },
-  "defausse_par_rangee": 4
+  "defausse_par_rangee": 4,
+  "mesures": {
+    "a1": [
+      151.5,
+      79.0
+    ],
+    "b1": [
+      151.0,
+      57.2
+    ],
+    "b8": [
+      303.4,
+      53.7
+    ]
+  }
 }

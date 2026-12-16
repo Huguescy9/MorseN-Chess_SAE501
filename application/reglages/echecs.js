@@ -52,6 +52,7 @@ function occupe() { return !!(etat?.tache && !etat.tache.fini); }
 
 function clic(sq) {
   if ($e("modeTest").checked) {
+    caseChoisie = sq.toUpperCase(); if ($e("caseMesure")) $e("caseMesure").value = caseChoisie;   // prête à être enregistrée
     if (etat?.connecte && !occupe()) api("aller", { case: sq }).catch(() => {});
     return;
   }

@@ -117,6 +117,45 @@ def coins_depuis_diagonale(diagonale="A1H8"):
         calib["H8"] = [round(cx + vy, 1), round(cy - vx, 1)]
 
 
+def ajuster_plateau():
+    """Recalcule les 4 coins pour que le plateau passe au plus près de toutes les cases mesurées
+    (calib["mesures"] : {"b8": [x, y], ...}). Plateau carré : on cherche A1 (X, Y) et le pas d'une
+    rangée (a, b) ; le pas d'une colonne est (b, -a). Une seule mesure : le plateau est seulement décalé."""
+    mesures = calib.get("mesures") or {}
+    if not mesures:
+        return
+    a1, a8 = calib["A1"], calib["A8"]
+    a, b = (a8[0] - a1[0]) / 7, (a8[1] - a1[1]) / 7
+    pts = [(FILES.index(c[0]), int(c[1]) - 1, xy) for c, xy in sorted(mesures.items())]
+    if len(pts) == 1:
+        f, r, (x, y) = pts[0]
+        X, Y = x - r * a - f * b, y - r * b + f * a
+    else:                                            # moindres carrés : x = X + r a + f b ; y = Y - f a + r b
+        lignes = []
+        for f, r, (x, y) in pts:
+            lignes.append(([1.0, 0.0, r, f], x))
+            lignes.append(([0.0, 1.0, -f, r], y))
+        M = [[sum(l[0][i] * l[0][j] for l in lignes) for j in range(4)] + [sum(l[0][i] * l[1] for l in lignes)]
+             for i in range(4)]
+        for i in range(4):                           # élimination de Gauss
+            p = max(range(i, 4), key=lambda k: abs(M[k][i]))
+            M[i], M[p] = M[p], M[i]
+            for k in range(4):
+                if k != i:
+                    q = M[k][i] / M[i][i]
+                    M[k] = [u - q * v for u, v in zip(M[k], M[i])]
+        X, Y, a, b = [M[i][4] / M[i][i] for i in range(4)]
+    cote = math.hypot(a, b)
+    if not 19 <= cote <= 25:                        # cases de 22 mm : une mesure sur la mauvaise case sort de là
+        raise ErreurDobot("mesures incohérentes : elles donnent des cases de {:.1f} mm. "
+                          "Vérifie le nom des cases mesurées".format(cote))
+    r1 = lambda x, y: [round(x, 1), round(y, 1)]
+    calib["A1"] = r1(X, Y)
+    calib["A8"] = r1(X + 7 * a, Y + 7 * b)
+    calib["H1"] = r1(X + 7 * b, Y - 7 * a)
+    calib["H8"] = r1(X + 7 * (a + b), Y + 7 * (b - a))
+
+
 def taille_case():
     (ax, ay), (hx, hy) = calib["A1"], calib["H8"]
     return math.hypot(hx - ax, hy - ay) / (7 * math.sqrt(2))
@@ -582,6 +621,25 @@ def api(chemin, donnees):
         noter("Nouvelle partie : défausse remise à zéro")
         return {"ok": True}
 
+    if chemin == "/api/calib_oublier":               # {"case": "b8"} ou {"tout": true}
+        avant = dict(calib), dict(calib.get("mesures") or {})
+        m = dict(avant[1])
+        if donnees.get("tout"):
+            m = {}
+        else:
+            m.pop(str(donnees.get("case", "")).lower(), None)
+        calib["mesures"] = m
+        try:
+            ajuster_plateau()
+        except ErreurDobot:
+            calib.clear()
+            calib.update(avant[0])
+            raise
+        sauver_calib()
+        noter("Calibrage : " + ("toutes les mesures effacées (plateau gardé)" if donnees.get("tout")
+                                else "mesure de {} effacée".format(str(donnees.get("case", "")).upper())))
+        return {"ok": True}
+
     if not bras:
         raise ErreurDobot("Dobot non connecté")
 
@@ -657,23 +715,35 @@ def api(chemin, donnees):
         if not recale:
             raise ErreurDobot("recale d'abord le bras : une position enregistrée avant serait fausse ensuite")
         p = bras.pose()
-        if nom in ("A1", "H8", "H1", "A8", "defausse"):
-            calib[nom] = [p["x"], p["y"]]
+        if nom == "case":                            # n'importe quelle case : {"nom": "case", "case": "b8"}
+            nom = str(donnees.get("case", "")).lower()
+        if nom.lower() in [f + r for f in FILES for r in "12345678"]:
+            nom = nom.lower()
+            avant = dict(calib), dict(calib.get("mesures") or {})
+            calib["mesures"] = dict(avant[1])
+            calib["mesures"][nom] = [p["x"], p["y"]]
             calib["r"] = p["r"]
+            try:
+                ajuster_plateau()
+            except ErreurDobot:
+                calib.clear()
+                calib.update(avant[0])               # mesure refusée : on garde le plateau d'avant
+                raise
+            nom = nom.upper()
+        elif nom == "defausse":
+            calib[nom] = [p["x"], p["y"]]
         elif nom in ("z_prise", "z_haut"):
             calib[nom] = p["z"]
         else:
             raise ErreurDobot("réglage inconnu : " + nom)
-        if nom in ("A1", "H8"):
-            coins_depuis_diagonale("A1H8")
-        elif nom in ("H1", "A8"):
-            coins_depuis_diagonale("H1A8")
         if nom not in calib["calibres"]:
             calib["calibres"] = calib["calibres"] + [nom]
         sauver_calib()
-        noter("Calibrage : {} = {}".format(nom, calib[nom]))
-        if nom in ("A1", "H8", "H1", "A8"):
-            noter("Plateau recalculé : cases de {:.1f} mm".format(taille_case()))
+        if len(nom) == 2:
+            noter("Calibrage : case {} mesurée en {} ; plateau recalculé avec {} case(s), cases de {:.1f} mm".format(
+                nom, calib["mesures"][nom.lower()], len(calib["mesures"]), taille_case()))
+        else:
+            noter("Calibrage : {} = {}".format(nom, calib[nom]))
         return {"ok": True}
 
     if chemin == "/api/reglages":

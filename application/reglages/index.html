@@ -108,6 +108,13 @@ main{flex:1;overflow:auto;padding:26px 30px calc(var(--con) + 30px)}
 .calib{display:flex;flex-direction:column;gap:2px}
 .crow{display:grid;grid-template-columns:22px 1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .crow:last-child{border-bottom:none}
+.mesure{display:flex;gap:8px;align-items:center;margin-top:12px}
+.mesure .inp{width:70px;text-transform:uppercase}
+.mlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.mlist span{font:600 12px var(--mono);padding:4px 4px 4px 9px;border:1px solid var(--line2);border-radius:8px;display:flex;align-items:center;gap:6px}
+.mlist span.loin{border-color:var(--err);color:#ffd9d6}
+.mlist button{background:none;border:none;color:var(--dim);padding:0 4px;font-size:14px}
+.mlist button:hover{color:var(--txt)}
 .crow .ck{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2)}
 .crow .ck.ok{background:var(--ok);border-color:var(--ok)}
 .crow b{font-size:14px}
@@ -296,7 +303,7 @@ input[type=range]{accent-color:var(--acc);width:100%}
             <label>Vitesse : <span id="vitVal">40 %</span>
               <input type="range" id="vitesse" class="ctl" min="10" max="100" step="5" value="40"></label>
           </div>
-          <p class="help">Amène l'outil <b>au centre</b> de chaque case de référence, puis « Enregistrer ».
+          <p class="help">
             <b>Hauteur de prise</b> : pince ouverte, ses doigts entourent la tête d'une pièce (ventouse : elle touche le dessus). <b>Hauteur sûre</b> : au-dessus de toutes les pièces.</p>
         </div>
       </div>
@@ -568,14 +575,19 @@ const REFS = [
   ["H1", "Case H1 (proche, à droite)", "case"], ["A8", "Case A8 (au fond, à gauche)", "case"],
   ["defausse", "Défausse", "xy"], ["z_prise", "Hauteur de prise", "z"], ["z_haut", "Hauteur sûre", "z"],
 ];
-let calibSig = "";
+let calibSig = "", caseChoisie = "";
 function afficherCalib(c) {
   const sig = JSON.stringify(c);
-  if (sig === calibSig) return;
+  if (sig === calibSig || document.activeElement === $("caseMesure")) return;
   calibSig = sig;
   $("calib").innerHTML = REFS.map(([k, nom, type]) => {
     const v = c[k];
     const val = type === "z" ? `z = ${v.toFixed(1)} mm` : `x = ${v[0].toFixed(1)} · y = ${v[1].toFixed(1)}`;
+    if (type === "case") {                       // les coins : calculés à partir des cases mesurées
+      const m = c.mesures?.[k.toLowerCase()];
+      return `<div class="crow"><span class="ck ${m ? "ok" : ""}"></span>
+        <div><b>${nom}</b><small>${val}${m ? "" : " (calculé)"}</small></div><button class="btn sm ghost ctl" data-aller="${k.toLowerCase()}">Y aller</button><button class="btn sm ctl" data-memo="${k}">Enregistrer ici</button></div>`;
+    }
     const aller = type === "case" || k === "defausse" ? `<button class="btn sm ghost ctl" data-aller="${k.toLowerCase()}">Y aller</button>` : "<span></span>";
     return `<div class="crow"><span class="ck ${c.calibres?.includes(k) ? "ok" : ""}"></span>
       <div><b>${nom}</b><small>${val}</small></div>${aller}<button class="btn sm ctl" data-memo="${k}">Enregistrer ici</button></div>`;
@@ -585,9 +597,24 @@ function afficherCalib(c) {
     const rot = Math.atan2(c.H1[1] - c.A1[1], c.H1[0] - c.A1[0]) * 180 / Math.PI + 90;
     return `<p class="help" style="margin:10px 0 0">Plateau : cases de <b>${cote.toFixed(1)} mm</b>,
       plateau de <b>${(8 * cote).toFixed(0)} mm</b>, tourné de ${rot.toFixed(1)}°.
-      Enregistre <b>deux coins opposés</b> (A1 + H8, ou H1 + A8), pince <b>au centre</b> de la case :
-      les deux autres coins sont calculés.</p>`;
+      Amène la pince <b>au centre</b> d'une case, avec une pièce, et enregistre-la : le plateau est recalculé
+      pour passer au plus près de <b>toutes</b> les cases mesurées. Mesure des cases éloignées les unes des autres
+      (par exemple A1, H8, B8, G1) : plus il y en a, plus c'est précis.</p>
+      <div class="mesure"><input class="inp ctl" id="caseMesure" maxlength="2" placeholder="B8" aria-label="Case">
+        <button class="btn sm ghost ctl" id="btnAllerCase">Y aller</button>
+        <button class="btn sm ctl" id="btnMemoCase">Enregistrer cette case</button></div>
+      <div class="mlist">${Object.entries(c.mesures || {}).sort().map(([k, xy]) => {
+        const f = "abcdefgh".indexOf(k[0]), r = +k[1] - 1, [x, y] = posCase(c, f, r), e = Math.hypot(x - xy[0], y - xy[1]);
+        return `<span class="${e > 2 ? "loin" : ""}" title="Mesurée en x = ${xy[0]} · y = ${xy[1]}">${k.toUpperCase()} : ${e.toFixed(1)} mm<button data-oublie="${k}" title="Oublier cette mesure">×</button></span>`;
+      }).join("")}</div>
+      ${Object.keys(c.mesures || {}).length ? '<p class="help" style="margin:8px 0 0">Écart entre chaque mesure et le plateau calculé. Au-delà de 2 mm (rouge), la mesure ou le nom de la case est sans doute faux : supprime-la avec ×.</p>' : ""}`;
   })();
+  const caseSaisie = () => { const v = $("caseMesure").value.trim().toLowerCase(); if (/^[a-h][1-8]$/.test(v)) return v; logLocal("Case invalide : écris par exemple B8", "err"); return null; };
+  $("caseMesure").value = caseChoisie;
+  $("caseMesure").oninput = e => caseChoisie = e.target.value;
+  $("btnAllerCase").onclick = () => { const k = caseSaisie(); if (k) api("aller", { case: k }).catch(() => {}); };
+  $("btnMemoCase").onclick = () => { const k = caseSaisie(); if (k) api("calib", { nom: "case", case: k }).catch(() => {}); };
+  $("calib").querySelectorAll("[data-oublie]").forEach(b => b.onclick = () => api("calib_oublier", { case: b.dataset.oublie }).catch(() => {}));
   $("calib").querySelectorAll("[data-memo]").forEach(b => b.onclick = () => api("calib", { nom: b.dataset.memo }).catch(() => {}));
   $("calib").querySelectorAll("[data-aller]").forEach(b => b.onclick = () => api("aller", { case: b.dataset.aller }).catch(() => {}));
   $("selOutil").value = c.outil;
