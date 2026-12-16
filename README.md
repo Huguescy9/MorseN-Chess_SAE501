@@ -15,12 +15,12 @@ SAE501 · BUT R&T · IUT de La Réunion
 [![three.js](https://img.shields.io/badge/three.js-000000?logo=threedotjs&logoColor=white)](https://threejs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
-[Fonctionnement](#fonctionnement) · [Version Dobot](#version-dobot-magician) · [Ancienne version](#ancienne-version-bras-à-6-servos) · [Fichiers](#fichiers)
+[Fonctionnement](#fonctionnement) · [Le jeu](#le-jeu-en-morse) · [Régler le bras](#régler-le-bras) · [Ancienne version](#ancienne-version-bras-à-6-servos) · [Fichiers](#fichiers)
 
 </div>
 
 <p align="center">
-  <img src="docs/pilotage.png" alt="Page de pilotage du Dobot : position de l'outil, déplacements, vue de dessus de l'échiquier et calibrage" width="900">
+  <img src="docs/app-partie.png" alt="Partie en cours : le cavalier G1 est choisi, le joueur tape en morse sa case d'arrivée sur l'arbre morse" width="800">
 </p>
 
 ---
@@ -35,18 +35,35 @@ Bouton morse ──► Raspberry Pi (décodage, vérification du coup, écran) �
 - Le coup est vérifié avec les **règles complètes des échecs** (chess.js).
 - Le **Dobot Magician** déplace la pièce avec sa pince pneumatique. Les prises, le roque et la prise en passant sont gérés.
 
-## Application de jeu (écran de la Raspberry Pi)
+## Le jeu en morse
 
-Programme dans [`application/`](application) : l'application du stand, à l'écran tactile 7". Le visiteur tape ses coups en morse, joue contre un autre visiteur ou contre le robot (4 niveaux), et le Dobot déplace les pièces à chaque coup. Elle tourne en mode kiosque : seul un encadrant peut la quitter. Voir [`application/README.md`](application/README.md).
+L'application du stand tourne sur l'écran tactile 7" de la Raspberry Pi, en mode kiosque. Programme dans [`application/`](application), détails dans [`application/README.md`](application/README.md).
+
+<p align="center">
+  <img src="docs/app-menu.png" alt="Menu : choix de l'adversaire, du niveau du robot, de la couleur et du mode de saisie" width="420">
+  <img src="docs/app-partie.png" alt="Partie : plateau à gauche, arbre morse et zone d'appui à droite" width="420">
+</p>
+
+- **Menu** : jouer à deux, ou contre le robot (4 niveaux), avec les Blancs ou les Noirs.
+- **Saisie en morse** : on appuie sur la grande zone en bas à droite. Appui court = point, appui long = trait. L'arbre morse s'allume à chaque appui et montre les lettres encore possibles, en vert.
+- **Deux modes** : **Rapide** (on touche la pièce sur l'écran, puis on tape la case d'arrivée, ex. `F3`) ou **Complet** (tout le coup en morse, ex. `E2E4`).
+- **Aide** : une courte démonstration au premier coup, rejouable avec le bouton « Aide ». Un coup impossible est refusé et expliqué.
+- **Le bras joue chaque coup**, celui du joueur comme celui du robot : prise vers la défausse, roque, prise en passant. Un bouton **STOP** reste affiché pendant le mouvement.
+- **Mode encadrant** (cadenas + code) : recaler le bras, ouvrir les réglages, quitter l'application.
+- **Sur le réseau** : avec `LANCER_PC.bat`, d'autres PC peuvent ouvrir `http://IP-du-PC:8080` et jouer la même partie.
 
 ## Régler le bras
 
 Tout passe par [`application/`](application) : un seul serveur sert le jeu et une page de réglages, avec une seule connexion au Dobot.
 
+<p align="center">
+  <img src="docs/pilotage.png" alt="Page de réglages du Dobot : position de l'outil, déplacements, vue de dessus de l'échiquier et calibrage" width="800">
+</p>
+
 1. Brancher le Dobot en USB et l'allumer, **bras levé** (voir plus bas).
 2. Double-cliquer sur `application/LANCER_PC.bat`. Il installe `pyserial` si besoin, lance le serveur et ouvre http://127.0.0.1:8080. Le Dobot est détecté tout seul.
 3. Dans le menu : cadenas, code encadrant, puis **Réglages du bras**. Cliquer sur **Recaler (Origine)**, à faire une fois après chaque allumage.
-4. Onglet **Pilotage** : calibrer avec l'outil au centre de deux coins opposés, **A1 et H8** (ou H1 et A8). Les deux autres coins sont calculés (le plateau est carré), puis les 64 cases. Régler ensuite la défausse, la hauteur de prise et la hauteur sûre. Le calibrage est enregistré dans `application/pi/calibration.json`.
+4. Onglet **Pilotage** : amener la pince au centre d'une case et « Enregistrer cette case ». Deux cases opposées suffisent (A1 et H8) ; d'autres servent de contrôle, avec l'écart affiché pour chacune. Le plateau passe au plus près de toutes les mesures. Régler ensuite la défausse, la hauteur de prise et la hauteur sûre. Le calibrage est enregistré dans `application/pi/calibration.json`.
 5. Onglet **Échecs** : jouer un coup, puis **Jouer ce coup avec le Dobot**. Le mode test envoie le bras au-dessus de la case cliquée.
 
 ### Pilotage
