@@ -108,6 +108,9 @@ main{flex:1;overflow:auto;padding:26px 30px calc(var(--con) + 30px)}
 .calib{display:flex;flex-direction:column;gap:2px}
 .crow{display:grid;grid-template-columns:22px 1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .crow:last-child{border-bottom:none}
+.wifi-etat{font:500 12.5px/1.7 var(--mono);color:var(--mut);margin:4px 0 6px}
+.wifi-etat:empty{display:none}
+.wifi-etat b{color:var(--txt)}
 .mesure{display:flex;gap:8px;align-items:center;margin-top:12px}
 .mesure .inp{width:70px;text-transform:uppercase}
 .mlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -275,6 +278,30 @@ input[type=range]{accent-color:var(--acc);width:100%}
             <button class="btn ctl" id="btnAller">Aller</button>
           </div>
         </div>
+
+        <div class="panel">
+          <p class="eyebrow">Module Wi-Fi</p>
+          <p class="help" style="margin-top:0">Seulement avec le boîtier marqué <b>Wireless-2</b>. Le Wireless-1 est en Bluetooth : il ne rejoindra aucun réseau.</p>
+          <div class="wifi-etat" id="wifiEtat"></div>
+          <div class="regl" style="margin-top:0">
+            <label>Réseau Wi-Fi<input class="inp ctl" id="wSsid" maxlength="32" autocomplete="off"></label>
+            <label>Mot de passe<input class="inp ctl" id="wMdp" type="password" maxlength="63" autocomplete="new-password"></label>
+          </div>
+          <label class="help" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="wDhcp" class="ctl" checked> Adresse donnée par le réseau (DHCP)</label>
+          <div class="regl" id="wFixe" style="display:none">
+            <label>Adresse IP du bras<input class="inp ctl" id="wIp"></label>
+            <label>Masque<input class="inp ctl" id="wMasque"></label>
+            <label>Passerelle<input class="inp ctl" id="wPasserelle"></label>
+            <label>DNS<input class="inp ctl" id="wDns"></label>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="btn sm ctl" id="btnWifiRegler">Enregistrer dans le module</button>
+            <button class="btn sm ghost ctl" id="btnWifiLire">Lire l'état</button>
+          </div>
+          <p class="help">Une fois le module connecté, <b>débranche le câble USB</b> puis éteins et rallume le bras : il ne répond pas en Wi-Fi tant que l'USB est relié.</p>
+          <div class="mesure"><input class="inp" id="wBras" style="width:150px;text-transform:none" placeholder="192.168.1.50" aria-label="Adresse du bras">
+            <button class="btn sm" id="btnWifiCo">Se connecter en Wi-Fi</button></div>
+        </div>
       </div>
 
       <div class="col">
@@ -303,6 +330,8 @@ input[type=range]{accent-color:var(--acc);width:100%}
             <label>Vitesse : <span id="vitVal">40 %</span>
               <input type="range" id="vitesse" class="ctl" min="10" max="100" step="5" value="40"></label>
           </div>
+          <label class="help" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="chkBac" class="ctl"> Lâcher les pièces prises d'en haut, dans un bac (sinon : posées une à une)</label>
+          <label class="help" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="chkRotation" class="ctl"> Tourner la pince pour éviter les pièces voisines</label>
           <p class="help">
             <b>Hauteur de prise</b> : pince ouverte, ses doigts entourent la tête d'une pièce (ventouse : elle touche le dessus). <b>Hauteur sûre</b> : au-dessus de toutes les pièces.</p>
         </div>
@@ -386,7 +415,7 @@ setInterval(rafraichir, 350);
 function afficher() {
   const co = !!(etat && etat.connecte), occupe = !!(etat?.tache && !etat.tache.fini);
   $("dot").className = "dot" + (co ? (etat.simulation ? " sim" : " on") : "");
-  $("etat").textContent = !etat ? "Serveur arrêté" : co ? (etat.simulation ? "Simulation" : "Connecté · " + etat.port) : "Déconnecté";
+  $("etat").textContent = !etat ? "Serveur arrêté" : co ? (etat.simulation ? "Simulation" : "Connecté " + nomPort(etat.port)) : "Déconnecté";
   $("btnCo").textContent = co ? "Déconnecter" : "Connecter";
   $("btnCo").classList.toggle("pri", !co);
   $("ports").disabled = co;
@@ -531,6 +560,56 @@ function majOutil() {
 }
 $("btnAller").onclick = () => api("aller", { x: +$("ax").value, y: +$("ay").value, z: +$("az").value, r: +$("ar").value }).catch(() => {});
 $("btnOrigine").onclick = () => api("origine", {}).catch(() => {});
+// ---------- Module sans fil ----------
+let wifiTour = 0, wifiEnvoi = false;                 // un seul suivi à la fois : sinon le port USB est engorgé
+function afficherWifi(w) {
+  const z = $("wifiEtat"), b = document.createElement("b");
+  b.textContent = w.ssid || "aucun réseau";          // texte venu du module : jamais interprété comme du HTML
+  z.textContent = w.abime ? "Nom du réseau mal enregistré, à refaire : " : w.connecte ? "Connecté à " : "Pas connecté, réseau réglé : ";
+  z.append(b, !w.connecte ? "" : w.ip === "0.0.0.0" ? ", adresse en attente…" : `, adresse ${w.ip}`);
+  z.style.color = w.connecte ? "var(--ok)" : "";
+}
+function remplirWifi(w) {                            // « Lire l'état » : reprend les réglages du module
+  $("wSsid").value = w.ssid; $("wDhcp").checked = !!w.dhcp; majDhcp();
+  for (const [id, k] of [["wIp", "ip"], ["wMasque", "masque"], ["wPasserelle", "passerelle"], ["wDns", "dns"]])
+    $(id).value = w[k] === "0.0.0.0" ? "" : w[k];
+}
+$("btnWifiCo").onclick = async () => {
+  const ip = $("wBras").value.trim();
+  if (!ip) return logLocal("Indique l'adresse du bras", "err");
+  logLocal("Connexion au bras en Wi-Fi…", "info");
+  $("btnWifiCo").disabled = true;
+  try { await api("connecter", { port: "wifi:" + ip }); chargerPorts(); } catch {}
+  $("btnWifiCo").disabled = false;
+};
+const majDhcp = () => { $("wFixe").style.display = $("wDhcp").checked ? "none" : ""; };
+$("wDhcp").addEventListener("change", majDhcp);
+$("btnWifiLire").onclick = () => { wifiTour++; api("wifi", {}).then(w => { afficherWifi(w); remplirWifi(w); }).catch(() => {}); };
+$("btnWifiRegler").onclick = async () => {
+  if (wifiEnvoi) return;                             // clics répétés : ils relanceraient la configuration
+  if (!$("wMdp").value && !confirm("Le mot de passe est vide. Ce réseau est-il vraiment sans mot de passe ?")) return;
+  if (!$("wDhcp").checked && !$("wIp").value.trim()) return logLocal("Indique l'adresse IP du bras, ou coche DHCP", "err");
+  const tour = ++wifiTour; wifiEnvoi = true;
+  try {
+    let w = await api("wifi_regler", { ssid: $("wSsid").value.trim(), mdp: $("wMdp").value, dhcp: $("wDhcp").checked,
+      ip: $("wIp").value.trim(), masque: $("wMasque").value.trim(), passerelle: $("wPasserelle").value.trim(), dns: $("wDns").value.trim() });
+    afficherWifi(w);
+    let essais = 0;
+    const suivre = async () => {                     // le module met un moment à rejoindre le réseau
+      if (tour !== wifiTour) return;
+      try { w = await api("wifi", {}); } catch { return; }
+      if (tour !== wifiTour) return;
+      afficherWifi(w);
+      if (w.connecte && w.ip !== "0.0.0.0") { $("wBras").value = w.ip; return logLocal(`Module connecté au Wi-Fi, adresse ${w.ip}`, "info"); }
+      if (++essais < 15) setTimeout(suivre, 3000);
+      else logLocal("Le module n'a pas rejoint le réseau : vérifie que c'est bien le Wireless-2, et le mot de passe", "err");
+    };
+    logLocal("Réglages enregistrés, le module cherche le réseau…", "info");
+    setTimeout(suivre, 3000);
+  } catch {}
+  finally { wifiEnvoi = false; }
+};
+
 $("btnRepos").onclick = () => api("repos", {}).catch(() => {});
 $("btnStop").onclick = () => api("stop", {}).catch(() => {});
 
@@ -551,12 +630,14 @@ document.addEventListener("keydown", e => {
 addEventListener("pagehide", () => { if (etat?.suivi?.actif) navigator.sendBeacon("/api/suivi", JSON.stringify({ actif: false })); });
 
 // ---------- Connexion ----------
+const nomPort = p => p.startsWith("wifi:") ? "en Wi-Fi, " + p.slice(5) : "en USB, " + p;
 async function chargerPorts() {
   try {
-    const { ports } = await fetch("/api/ports").then(r => r.json());
+    const { ports, wifi } = await fetch("/api/ports").then(r => r.json());
+    if (wifi && !$("wBras").value) $("wBras").value = wifi;
     $("ports").innerHTML = '<option value="simulation">Simulation (sans Dobot)</option>' +
-      ports.map(p => `<option value="${p.port}">${p.port} · ${p.nom}</option>`).join("");
-    const dob = ports.find(p => /CP210|CH340|USB|Silicon/i.test(p.nom));
+      ports.map(p => `<option value="${p.port}">${p.port.startsWith("wifi:") ? "Wi-Fi, " + p.port.slice(5) : p.port + " · " + p.nom}</option>`).join("");
+    const dob = ports.find(p => /CP210|CH340|USB|Silicon/i.test(p.nom)) || ports.find(p => p.port.startsWith("wifi:"));
     if (dob) $("ports").value = dob.port;
   } catch {}
 }
@@ -582,7 +663,8 @@ function afficherCalib(c) {
   calibSig = sig;
   $("calib").innerHTML = REFS.map(([k, nom, type]) => {
     const v = c[k];
-    const val = type === "z" ? `z = ${v.toFixed(1)} mm` : `x = ${v[0].toFixed(1)} · y = ${v[1].toFixed(1)}`;
+    const val = (type === "z" ? `z = ${v.toFixed(1)} mm` : `x = ${v[0].toFixed(1)} · y = ${v[1].toFixed(1)}`)
+      + (k === "defausse" && c.defausse_bac !== false ? ` · lâcher à z = ${(+c.defausse_z || 60).toFixed(0)}` : "");
     if (type === "case") {                       // les coins : calculés à partir des cases mesurées
       const m = c.mesures?.[k.toLowerCase()];
       return `<div class="crow"><span class="ck ${m ? "ok" : ""}"></span>
@@ -618,9 +700,13 @@ function afficherCalib(c) {
   $("calib").querySelectorAll("[data-memo]").forEach(b => b.onclick = () => api("calib", { nom: b.dataset.memo }).catch(() => {}));
   $("calib").querySelectorAll("[data-aller]").forEach(b => b.onclick = () => api("aller", { case: b.dataset.aller }).catch(() => {}));
   $("selOutil").value = c.outil;
+  $("chkRotation").checked = !!c.pince?.rotation_auto;
+  $("chkBac").checked = c.defausse_bac !== false;
   $("vitesse").value = c.vitesse; $("vitVal").textContent = c.vitesse + " %";
   majOutil();
 }
+$("chkBac").onchange = e => { e.target.blur(); api("reglages", { defausse_bac: e.target.checked }).catch(() => {}); };
+$("chkRotation").onchange = e => { e.target.blur(); api("reglages", { rotation_auto: e.target.checked }).catch(() => {}); };
 $("selOutil").onchange = e => api("reglages", { outil: e.target.value }).catch(() => {});
 $("vitesse").oninput = e => $("vitVal").textContent = e.target.value + " %";
 $("vitesse").onchange = e => api("reglages", { vitesse: +e.target.value }).catch(() => {});

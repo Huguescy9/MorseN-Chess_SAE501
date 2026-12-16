@@ -52,7 +52,7 @@ def verifier(j, nom):
         if horiz <= 0.5 and abs(z1 - z0) > 0.5 and mode != dobot.MOVL:
             print("  ERREUR : montée/descente pas en ligne droite", e); ok = False
     for e in j:
-        if e[0] == "pince" and abs(e[2][2] - zp) > 0.5:
+        if e[0] == "pince" and abs(e[2][2] - zp) > 0.5 and not (e[1] == "ouvrir" and abs(e[2][2] - serveur.calib["defausse_z"]) < 0.5):
             print("  ERREUR : pince actionnée hors de la hauteur de prise", e); ok = False
     seq = []
     for e in j:

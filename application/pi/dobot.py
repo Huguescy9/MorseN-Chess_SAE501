@@ -12,12 +12,17 @@ Format d'un paquet :  AA AA | longueur | id | ctrl | paramètres | somme de cont
 Les mouvements sont mis en file d'attente dans le Dobot : on récupère leur numéro
 puis on attend que le Dobot ait fini de l'exécuter.
 
+Le même protocole passe aussi par le module Wi-Fi « Wireless-2 » (UDP, port 8899), câble USB débranché :
+tant que l'USB est relié, le Dobot ne répond pas au Wi-Fi.
+
 Deux classes avec les mêmes méthodes :
-  Dobot      -> le vrai bras (besoin de pyserial)
+  Dobot      -> le vrai bras : Dobot("COM4") ou Dobot("/dev/ttyUSB0") en USB (besoin de pyserial),
+                Dobot("wifi:192.168.1.50") en Wi-Fi
   DobotSimule -> un bras virtuel pour tester sans matériel
 """
 
 import math
+import socket
 import struct
 import threading
 import time
@@ -40,6 +45,9 @@ ID_QUEUE_START = 240
 ID_QUEUE_FORCE_STOP = 242
 ID_QUEUE_CLEAR = 245
 ID_QUEUE_INDEX = 246
+# Module Wi-Fi sur le port « Communication Interface » (protocole V1.1.5, § 1.17)
+ID_WIFI_MODE, ID_WIFI_SSID, ID_WIFI_MDP, ID_WIFI_IP = 150, 151, 152, 153
+ID_WIFI_MASQUE, ID_WIFI_PASSERELLE, ID_WIFI_DNS, ID_WIFI_CONNECTE = 154, 155, 156, 157
 
 MOVJ = 1   # mouvement articulaire vers (x, y, z) : rapide, trajectoire courbe
 MOVL = 2   # mouvement en ligne droite vers (x, y, z) : pour monter / descendre
@@ -144,19 +152,57 @@ def verifier_trajet(depart, arrivee, mode):
             verifier_atteignable(*(d + (a - d) * t for d, a in zip(depart, arrivee)))
 
 
+PORT_WIFI = 8899
+
+
+class LienWifi:
+    """Liaison UDP avec le module Wi-Fi, utilisée comme un port série (write, read, close)."""
+
+    def __init__(self, ip):
+        self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.s.settimeout(0.3)
+        self.s.connect((ip, PORT_WIFI))              # n'accepte que les réponses de cette adresse
+        self.recu = b""
+
+    def write(self, paquet):
+        self.s.send(paquet)                          # un paquet = un message : jamais coupé ni mélangé
+
+    def read(self, n):
+        while len(self.recu) < n:                    # une réponse peut arriver en plusieurs messages
+            try:
+                self.recu += self.s.recv(1024)
+            except socket.timeout:
+                break
+        morceau, self.recu = self.recu[:n], self.recu[n:]
+        return morceau
+
+    def reset_input_buffer(self):
+        """Oublie les réponses arrivées en retard."""
+        self.recu = b""
+        self.s.setblocking(False)
+        try:
+            while True:
+                self.s.recv(1024)
+        except (OSError, IOError):
+            pass
+        finally:
+            self.s.settimeout(0.3)
+
+    def close(self):
+        self.s.close()
+
+
 class Dobot:
     simulation = False
+    sans_fil = False
 
     def __init__(self, port):
-        import serial  # importé ici pour que la simulation marche sans pyserial
         self.port = port
-        try:
-            self.ser = serial.Serial(port, 115200, timeout=0.3)
-        except serial.SerialException as e:
-            if "PermissionError" in str(e) or "Accès refusé" in str(e) or "Access is denied" in str(e):
-                raise ErreurDobot("{} est déjà utilisé par un autre programme ".format(port) +
-                                  "(DobotStudio, Arduino IDE, autre fenêtre du serveur ?) : ferme-le et réessaie")
-            raise ErreurDobot("impossible d'ouvrir {} : {}".format(port, e))
+        self.sans_fil = port.startswith("wifi:")
+        self.derniere_pose = None                    # (heure, pose)
+        self.verrou_pose = threading.Lock()
+        self.muet_depuis = None                      # heure de la première demande restée sans réponse
+        self.ser = self._ouvrir_wifi(port[5:]) if self.sans_fil else self._ouvrir_usb(port)
         self.verrou = threading.Lock()
         self.arret = threading.Event()
         try:
@@ -170,21 +216,59 @@ class Dobot:
             self.ser.close()  # sinon le port reste bloqué jusqu'au redémarrage du serveur
             raise
 
+    @staticmethod
+    def _ouvrir_wifi(ip):
+        try:
+            return LienWifi(ip)
+        except (OSError, IOError) as e:
+            raise ErreurDobot("adresse Wi-Fi {} injoignable : {}".format(ip, e))
+
+    @staticmethod
+    def _ouvrir_usb(port):
+        import serial  # importé ici pour que la simulation marche sans pyserial
+        try:
+            return serial.Serial(port, 115200, timeout=0.3)
+        except serial.SerialException as e:
+            if "PermissionError" in str(e) or "Accès refusé" in str(e) or "Access is denied" in str(e):
+                raise ErreurDobot("{} est déjà utilisé par un autre programme ".format(port) +
+                                  "(DobotStudio, Arduino IDE, autre fenêtre du serveur ?) : ferme-le et réessaie")
+            raise ErreurDobot("impossible d'ouvrir {} : {}".format(port, e))
+
     # ---------- bas niveau ----------
-    def _commande(self, ident, ctrl, params=b""):
+    @staticmethod
+    def _paquet(ident, ctrl, params=b""):
         corps = bytes([ident, ctrl]) + params
-        somme = (-sum(corps)) & 0xFF
-        paquet = b"\xAA\xAA" + bytes([len(corps)]) + corps + bytes([somme])
+        return b"\xAA\xAA" + bytes([len(corps)]) + corps + bytes([(-sum(corps)) & 0xFF])
+
+    def _commande(self, ident, ctrl, params=b""):
+        paquet = self._paquet(ident, ctrl, params)
+        # En Wi-Fi un message peut se perdre : on le renvoie. Sans danger, les positions sont absolues (refaire
+        # le même mouvement ne change rien). Le recalage, lui, n'est envoyé qu'une fois, avec plus de patience.
+        essais = 4 if self.sans_fil and ident != ID_HOME else 1
+        delai = 2.0 if not self.sans_fil else 5.0 if ident == ID_HOME else 0.8     # mesuré : 24 ms, au pire 0,5 s
         with self.verrou:
-            self.ser.write(paquet)
-            for _ in range(5):                      # on saute les réponses qui ne nous concernent pas
-                reponse = self._lire_reponse()
-                if reponse[0] == ident:
-                    return reponse[2:]
+            for essai in range(essais):
+                if ctrl & 2 and self.arret.is_set():    # STOP : plus aucun mouvement ne part, même renvoyé
+                    raise Interrompu()
+                try:
+                    if self.sans_fil:
+                        self.ser.reset_input_buffer()
+                    self.ser.write(paquet)
+                    for _ in range(8):              # on saute les réponses qui ne nous concernent pas
+                        reponse = self._lire_reponse(delai)
+                        if reponse[0] == ident:
+                            return reponse[2:]
+                except ErreurDobot:
+                    if essai == essais - 1:
+                        raise
+                except (OSError, IOError) as e:     # câble débranché, réseau coupé
+                    if essai == essais - 1:
+                        raise ErreurDobot("liaison avec le Dobot coupée ({})".format(e))
+                    time.sleep(0.3)
         raise ErreurDobot("réponse inattendue à la commande {}".format(ident))
 
-    def _lire_reponse(self):
-        limite = time.time() + 2
+    def _lire_reponse(self, delai=2.0):
+        limite = time.time() + delai
         precedent = b""
         while time.time() < limite:                 # recherche de l'en-tête AA AA
             octet = self.ser.read(1)
@@ -232,7 +316,28 @@ class Dobot:
 
     def pose(self):
         x, y, z, r = struct.unpack("<4f", self._commande(ID_GET_POSE, 0x00)[:16])
-        return {"x": round(x, 1), "y": round(y, 1), "z": round(z, 1), "r": round(r, 1)}
+        p = {"x": round(x, 1), "y": round(y, 1), "z": round(z, 1), "r": round(r, 1)}
+        self.derniere_pose, self.muet_depuis = (time.time(), p), None
+        return p
+
+    def pose_affichee(self):
+        """Position pour l'affichage. En Wi-Fi, une position de moins d'1 s suffit : les pages la demandent
+        trois fois par seconde, ce qui ralentirait les ordres du bras."""
+        if not self.sans_fil:
+            return self.pose()
+        d = self.derniere_pose
+        if d and time.time() - d[0] < 1:
+            return d[1]
+        if not self.verrou_pose.acquire(False):      # une autre page la demande déjà
+            return d[1] if d else None
+        debut = time.time()
+        try:
+            return self.pose()
+        except ErreurDobot:
+            self.muet_depuis = self.muet_depuis or debut
+            raise
+        finally:
+            self.verrou_pose.release()
 
     def aller(self, x, y, z, r=0.0, mode=MOVJ):
         p = self.pose()
@@ -242,7 +347,8 @@ class Dobot:
         self._commande(ID_CLEAR_ALARMS, 0x01)          # repart d'un état propre
         index = self._en_file(ID_PTP, struct.pack("<B4f", mode, x, y, z, r))
         try:
-            self._attendre(index, 5)   # rend la main quand le mouvement COMMENCE
+            if not self.sans_fil:      # en Wi-Fi, un échange de moins : l'arrivée suffit
+                self._attendre(index, 5)   # rend la main quand le mouvement COMMENCE
             self._attendre_arrivee(x, y, z)
         except ErreurDobot:
             self.debloquer()           # sinon la commande refusée bloque toutes les suivantes
@@ -273,7 +379,7 @@ class Dobot:
             if precedente and distance((p["x"], p["y"], p["z"]), precedente) > 0.2:
                 immobile_depuis = time.time()
             precedente = (p["x"], p["y"], p["z"])
-            if time.time() - immobile_depuis > 1.5:      # ne bouge plus et pas arrivé
+            if time.time() - immobile_depuis > (4 if self.sans_fil else 1.5):      # ne bouge plus et pas arrivé
                 raise ErreurDobot("le Dobot n'a pas pu aller en x={:.0f} y={:.0f} z={:.0f} ".format(x, y, z) +
                                   "(arrêté à {:.0f} mm de la cible : position impossible ?)".format(ecart))
             time.sleep(0.05)
@@ -294,12 +400,26 @@ class Dobot:
         """Retour à l'origine (« Home ») : le Dobot se recale, ~20 s."""
         if self.arret.is_set():
             raise Interrompu()
-        index = self._en_file(ID_HOME, struct.pack("<I", 0))
+        try:
+            index = self._en_file(ID_HOME, struct.pack("<I", 0))
+        except ErreurDobot:
+            if not self.sans_fil:
+                raise
+            self.debloquer()                         # la réponse s'est perdue : le bras a pu partir, on l'arrête
+            raise ErreurDobot("le recalage n'a pas été confirmé en Wi-Fi : recommence")
         self._attendre(index, 90)
 
     def arreter(self):
         """Arrêt d'urgence : stoppe le mouvement en cours et vide la file."""
         self.arret.set()
+        if self.sans_fil:                            # tout de suite, sans attendre la réponse en cours, et 3 fois
+            for _ in range(3):
+                try:
+                    self.ser.write(self._paquet(ID_QUEUE_FORCE_STOP, 0x01))
+                    self.ser.write(self._paquet(ID_QUEUE_CLEAR, 0x01))
+                except (OSError, IOError):
+                    pass
+                time.sleep(0.02)
         try:
             self._commande(ID_QUEUE_FORCE_STOP, 0x01)
             self._commande(ID_QUEUE_CLEAR, 0x01)
@@ -307,6 +427,40 @@ class Dobot:
             self._commande(ID_CLEAR_ALARMS, 0x01)
         except ErreurDobot:
             pass
+
+    def wifi_etat(self):
+        """Lit la configuration du module Wi-Fi (lecture seule)."""
+        adr = lambda ident, debut=0: ".".join(str(o) for o in bytearray(self._commande(ident, 0x00)[debut:debut + 4]))
+        connecte = bytearray(self._commande(ID_WIFI_CONNECTE, 0x00))[:1] == bytearray([1])   # avant l'adresse
+        ip = bytearray(self._commande(ID_WIFI_IP, 0x00))
+        brut = self._commande(ID_WIFI_SSID, 0x00).split(b"\0")[0]
+        propre = brut                                # coupé au premier octet qui n'est pas du texte
+        for k, o in enumerate(bytearray(brut)):
+            if o < 32:
+                propre = brut[:k]
+                break
+        return {"actif": bool(bytearray(self._commande(ID_WIFI_MODE, 0x00))[:1] == bytearray([1])),
+                "ssid": propre.decode("utf-8", "replace"),
+                "abime": propre != brut,             # octets parasites : réglage à refaire
+                "dhcp": bool(ip[0]) if ip else None, "ip": ".".join(str(o) for o in ip[1:5]),
+                "masque": adr(ID_WIFI_MASQUE), "passerelle": adr(ID_WIFI_PASSERELLE), "dns": adr(ID_WIFI_DNS),
+                "connecte": connecte}
+
+    def wifi_regler(self, ssid, mdp, dhcp, ip, masque, passerelle, dns):
+        """Configure le module Wi-Fi : réseau, mot de passe, adresse (fixe ou DHCP).
+        Les textes finissent par un octet nul : sans lui, le Dobot garde à la suite des restes de sa mémoire."""
+        textes = ((ID_WIFI_SSID, ssid.encode("utf-8"), "le nom du réseau"), (ID_WIFI_MDP, mdp.encode("utf-8"), "le mot de passe"))
+        octets = lambda a: bytes(bytearray(int(x) for x in a.split(".")))
+        self._commande(ID_WIFI_MODE, 0x01, b"\x01")
+        for ident, texte, _ in textes:
+            self._commande(ident, 0x01, texte + b"\0")
+        self._commande(ID_WIFI_IP, 0x01, bytes(bytearray([1 if dhcp else 0])) + octets(ip))
+        self._commande(ID_WIFI_MASQUE, 0x01, octets(masque))
+        self._commande(ID_WIFI_PASSERELLE, 0x01, octets(passerelle))
+        self._commande(ID_WIFI_DNS, 0x01, octets(dns))
+        for ident, texte, nom in textes:             # relecture : le module a-t-il bien tout retenu ?
+            if self._commande(ident, 0x00).split(b"\0")[0] != texte:
+                raise ErreurDobot("module Wi-Fi : {} a été mal enregistré, réessaie".format(nom))
 
     def fermer(self):
         try:
@@ -330,6 +484,9 @@ class DobotSimule:
 
     def pose(self):
         return {k: round(v, 1) for k, v in self.p.items()}
+
+    def pose_affichee(self):
+        return self.pose()
 
     def aller(self, x, y, z, r=0.0, mode=MOVJ):
         verifier_trajet((self.p["x"], self.p["y"], self.p["z"]), (x, y, z), mode)
@@ -358,6 +515,12 @@ class DobotSimule:
 
     def origine(self):
         self.aller(200, 0, 50, 0)
+
+    def wifi_etat(self):
+        raise ErreurDobot("simulation : pas de module Wi-Fi")
+
+    def wifi_regler(self, *a):
+        raise ErreurDobot("simulation : pas de module Wi-Fi")
 
     def arreter(self):
         self.arret.set()

@@ -130,10 +130,18 @@ function deplacements(m) {
   return d;
 }
 
+// Cases occupées avant le dernier coup : le bras tourne sa pince pour éviter ces pièces
+function occupeesAvant() {
+  const der = jeu.undo(), l = [];
+  for (const f of FILES) for (let r = 1; r <= 8; r++) if (jeu.get(f + r)) l.push(f + r);
+  if (der) jeu.move(der);
+  return l;
+}
+
 async function executerSurBras(m) {
   if (!etat?.connecte) return logLocal("Connecte le Dobot (ou la simulation) pour jouer le coup.", "err");
   try {
-    await api("coup", { deplacements: deplacements(m), libelle: `Coup ${m.from.toUpperCase()} → ${m.to.toUpperCase()}` });
+    await api("coup", { deplacements: deplacements(m), occupees: occupeesAvant(), libelle: `Coup ${m.from.toUpperCase()} → ${m.to.toUpperCase()}` });
     if (m.promotion) logLocal("Promotion : remplace le pion par une dame à la main.", "info");
   } catch {}
 }

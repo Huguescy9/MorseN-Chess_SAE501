@@ -40,18 +40,22 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 # Dossier de l'application : à côté du serveur (sur la Pi), sinon le dossier parent (sur le PC : prototype/)
 APP = ICI if os.path.exists(os.path.join(ICI, "index.html")) else os.path.dirname(ICI)
 FICHIER_CALIB = os.path.join(ICI, "calibration.json")
+FICHIER_WIFI = os.path.join(ICI, "wifi.json")      # adresse du bras en Wi-Fi (propre à chaque réseau, hors du dépôt)
 FILES = "abcdefgh"
 
 CALIB_DEFAUT = {
     "A1": [151.5, 79.0], "H8": [300.4, -76.9], "H1": [148.0, -73.4], "A8": [303.9, 75.5],
-    "defausse": [175.0, 120.0], "z_prise": -8.0, "z_haut": 30.0, "r": 0.0,
+    "defausse": [175.0, 120.0], "defausse_bac": True, "defausse_z": 60.0, "z_prise": -8.0, "z_haut": 30.0, "r": 0.0,
     "outil": "pince", "vitesse": 40, "calibres": [],
+    # rayon_piece : la tige des pièces (Ø 8 mm, bague Ø 9,6), à la hauteur des doigts.
+    # angle_r0 : direction des doigts quand r = 0. Réglé sur le vrai bras : r = 20 met les doigts en diagonale
+    # des cases (r est absolu : r = J1 + J4, il ne dépend pas de la rotation de la base).
     # Encombrement de la pince pneumatique vue de dessus (mm) : le vérin dépasse d'un côté.
     # angle_r0 = direction du vérin (degrés, repère du Dobot) quand r = 0.
-    "pince": {"rotation_auto": False, "angle_r0": 180.0,
+    "pince": {"rotation_auto": True, "angle_r0": 25.0,
               "verin_debut": 12.0, "verin_fin": 55.0, "verin_demi_largeur": 13.0,   # bloc argenté
               "doigts_demi_longueur": 20.0, "doigts_demi_largeur": 5.0,             # doigts ouverts
-              "rayon_piece": 10.0, "rotation_max": 125.0},
+              "rayon_piece": 5.0, "rotation_max": 125.0},
 }
 
 HAUTEUR_PIECE = 33.0             # mm : toutes les pièces imprimées ont la même hauteur
@@ -174,7 +178,19 @@ def position_case(case):
     return x, y
 
 
+BAC_DECALAGES = [(0, 0), (12, 0), (0, 12), (12, 12), (6, 6)]   # mm : les pièces tombent un peu à côté les unes des autres
+
+
+def lacher_en_haut():
+    """Pièces prises lâchées d'en haut dans un bac (True), ou posées une à une à côté du plateau (False)."""
+    return bool(calib.get("defausse_bac", True))
+
+
 def position_defausse(k):
+    if lacher_en_haut():                         # bac : on vise le point calibré, en décalant un peu à chaque pièce
+        dx, dy = calib["defausse"]
+        ox, oy = BAC_DECALAGES[k % len(BAC_DECALAGES)]
+        return dx + ox, dy + oy
     """Emplacement n° k de la défausse : des rangées de 4 places le long du plateau, chaque nouvelle
     rangée un peu plus loin du plateau (16 places). La première place est la position « defausse »
     calibrée. Chaque pièce prise a sa place : aucune n'est posée sur une autre."""
@@ -213,30 +229,33 @@ def z_min_articulaire(depart, arrivee, pas=24):
 
 
 def choisir_rotation(p, obstacles):
-    """Rotation r de la pince au-dessus du point p=(x, y) pour que le bloc du vérin et les doigts
-    ne passent au-dessus d'aucune pièce (obstacles = centres des autres pièces), vu de dessus.
-    Deux parties : le bloc du vérin (large, d'un seul côté) et les doigts (fins, des deux côtés).
-    Renvoie (r, nombre de pièces encore touchées)."""
-    g = calib["pince"]
+    """Rotation r de la pince au-dessus du point p=(x, y). r est absolu (il ne change pas quand la base
+    tourne) : l'angle du calibrage, réglé pour que les doigts s'ouvrent en diagonale des cases, reste en
+    diagonale sur tout le plateau, là où les pièces voisines sont le plus loin (31 mm au lieu de 22).
+    On ne passe à l'autre diagonale (90° plus loin) que si les doigts y touchent moins de pièces.
+    Renvoie (r, nombre de pièces que les doigts touchent encore)."""
+    g, r0 = calib["pince"], calib["r"]
     j1 = math.degrees(math.atan2(p[1], p[0]))
     rp = g["rayon_piece"]
     meilleur = None
-    for j4 in range(-int(g["rotation_max"]), int(g["rotation_max"]) + 1, 5):
-        phi = math.radians(j1 + j4 + g["angle_r0"])
+    for ecart in (0, 90, -90):
+        r = r0 + ecart
+        if abs(r - j1) > g["rotation_max"]:             # limite de l'articulation J4
+            continue
+        phi = math.radians(r + g["angle_r0"])
         ux, uy = math.cos(phi), math.sin(phi)
-        gene, cout = 0, 0.0
+        doigts, marge = 0, 3.0
         for q in obstacles:
             dx, dy = q[0] - p[0], q[1] - p[1]
-            le_long = dx * ux + dy * uy                 # dans l'axe du vérin (+ = côté vérin)
-            de_cote = abs(-dx * uy + dy * ux)
-            verin = g["verin_debut"] - rp <= le_long <= g["verin_fin"] + rp and de_cote <= g["verin_demi_largeur"] + rp
-            doigts = abs(le_long) <= g["doigts_demi_longueur"] + rp and de_cote <= g["doigts_demi_largeur"] + rp
-            if verin or doigts:
-                gene += 1
-                cout += 1.0 + max(0.0, g["verin_demi_largeur"] + rp - de_cote) / 10.0
-        cle = (gene, cout, abs(j4))
+            libre = max(abs(dx * ux + dy * uy) - g["doigts_demi_longueur"],
+                        abs(-dx * uy + dy * ux) - g["doigts_demi_largeur"]) - rp
+            doigts += libre <= 0
+            marge = min(marge, libre)
+        cle = (doigts, -round(marge), abs(ecart))
         if meilleur is None or cle < meilleur[0]:
-            meilleur = (cle, j1 + j4)
+            meilleur = (cle, r)
+    if meilleur is None:
+        return r0, 0
     return round(meilleur[1], 1), meilleur[0][0]
 
 
@@ -439,11 +458,12 @@ def etapes_trajet(x, y, z, r, libelle):
     return [(libelle, action)]
 
 
-def etapes_deplacement(a, b, nom_a, nom_b, ra=None, rb=None):
+def etapes_deplacement(a, b, nom_a, nom_b, ra=None, rb=None, z_lacher=None):
     """Prendre la pièce en a=(x, y) et la poser en b=(x, y).
     Toujours : monter, aller au-dessus, descendre à la verticale, saisir, remonter, aller au-dessus
     de l'arrivée, descendre à la verticale, lâcher, remonter. Les trajets horizontaux se font
-    à la hauteur sûre (z_haut), au-dessus de toutes les pièces : aucune n'est accrochée."""
+    à la hauteur sûre (z_haut), au-dessus de toutes les pièces : aucune n'est accrochée.
+    z_lacher : la pièce est lâchée à cette hauteur au lieu d'être posée (défausse en bac)."""
     (xa, ya), (xb, yb) = a, b
     zh, zp, outil = calib["z_haut"], calib["z_prise"], calib["outil"]
     ra = calib["r"] if ra is None else ra          # rotation de la pince à la prise et à la pose
@@ -456,25 +476,51 @@ def etapes_deplacement(a, b, nom_a, nom_b, ra=None, rb=None):
         (saisir, lambda: actionner_outil(True)),
         ("Remonter", lambda: monter(xa, ya, ra)),
         ("Au-dessus de " + nom_b, lambda: deplacement_haut(xb, yb, rb)),
-        ("Descendre sur " + nom_b, lambda: bras.aller(xb, yb, zp, rb, MOVL)),
+        ("Descendre sur " + nom_b, lambda: bras.aller(xb, yb, zp, rb, MOVL)) if z_lacher is None else
+        ("Au-dessus du bac", lambda: bras.aller(xb, yb, z_lacher, rb, MOVL)),
         (lacher, lambda: actionner_outil(False)),
         ("Remonter", lambda: monter(xb, yb, rb)),
     ]
 
 
 # ---------- Connexion automatique ----------
+def adresse_wifi():
+    """Dernière adresse Wi-Fi connue du bras, ou None."""
+    try:
+        with open(FICHIER_WIFI, encoding="utf-8") as f:
+            return json.load(f).get("ip")
+    except (OSError, IOError, ValueError):
+        return None
+
+
+def retenir_wifi(ip):
+    if ip and ip != "0.0.0.0" and ip != adresse_wifi():
+        with open(FICHIER_WIFI, "w", encoding="utf-8") as f:
+            json.dump({"ip": ip}, f)
+        noter("Adresse Wi-Fi du bras retenue : {}".format(ip))
+
+
+def adresse_valide(a):
+    parts = str(a).split(".")
+    return len(parts) == 4 and all(p.isdigit() and int(p) < 256 for p in parts)
+
+
 def ports_candidats():
-    """Ports où un Dobot peut se trouver (puce USB-série). On écarte le Bluetooth et l'Arduino."""
+    """Où un Dobot peut se trouver : ports USB-série (on écarte le Bluetooth et l'Arduino), puis Wi-Fi."""
     if sys.platform.startswith("linux"):
-        return sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
-    return [p["port"] for p in lister_ports()
-            if not any(m in (p["nom"] or "") for m in ("Bluetooth", "Arduino"))]
+        usb = sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+    else:
+        usb = [p["port"] for p in lister_ports()
+               if not any(m in (p["nom"] or "") for m in ("Bluetooth", "Arduino"))]
+    ip = adresse_wifi()
+    return usb + (["wifi:" + ip] if ip else [])
 
 
 def connexion_auto():
     """Se connecte tout seul au Dobot dès qu'il est branché et allumé (Raspberry Pi ou PC)."""
     global bras, recale
     deja_essayes = {}                           # port -> heure du dernier essai
+    signales = set()                            # bras Wi-Fi absent : signalé une seule fois
     while True:
         time.sleep(3)
         if bras is not None:
@@ -491,10 +537,14 @@ def connexion_auto():
                     b = Dobot(port)
                     b.vitesse(calib["vitesse"])
                     bras, recale = b, False
+                    signales.clear()
                     noter("Dobot connecté sur {} : fais « Recaler le bras » avant de jouer".format(port))
                     break
                 except Exception as e:
-                    noter("Pas de Dobot sur {} ({})".format(port, e), "err")
+                    if port not in signales:
+                        noter("Pas de Dobot sur {} ({})".format(port, e), "err")
+                    if port.startswith("wifi:"):
+                        signales.add(port)
 
 
 def degager():
@@ -543,23 +593,27 @@ def fermer_bras():
 def api(chemin, donnees):
     global bras, tache, recale, defausse_n, echecs_pose, auto, partie
     if chemin == "/api/etat":
-        pose = None
-        if bras:
+        pose, b = None, bras                         # b : une autre page peut fermer la liaison entre-temps
+        if b:
             try:
-                pose = bras.pose()
+                pose = b.pose_affichee()
                 echecs_pose = 0
             except ErreurDobot as e:
-                # une réponse ratée de temps en temps arrive sur le vrai Dobot : on ne le déclare
-                # déconnecté (et à recaler) qu'après 3 échecs d'affilée
-                echecs_pose += 1
-                try:
-                    (getattr(bras.ser, 'reset_input_buffer', None) or bras.ser.flushInput)()
-                except Exception:
-                    pass
-                if echecs_pose >= 3:
+                if getattr(b, "sans_fil", False):    # Wi-Fi : perdu s'il est muet depuis 6 s
+                    perdu = b.muet_depuis and time.time() - b.muet_depuis > 6
+                else:
+                    # une réponse ratée de temps en temps arrive sur le vrai Dobot : on ne le déclare
+                    # déconnecté (et à recaler) qu'après 3 échecs d'affilée
+                    echecs_pose += 1
+                    perdu = echecs_pose >= 3
+                    try:
+                        (getattr(b.ser, 'reset_input_buffer', None) or b.ser.flushInput)()
+                    except Exception:
+                        pass
+                if perdu and bras is b:
                     noter(str(e), "err")
-                    bras.fermer()
-                    bras, echecs_pose = None, 0      # débranché ou éteint : on se reconnectera
+                    b.fermer()
+                    bras, recale, echecs_pose = None, False, 0      # débranché ou éteint : on se reconnectera
                     arreter_suivi("Dobot débranché")
         return {"connecte": bool(bras), "simulation": bool(bras and bras.simulation),
                 "recale": recale or bool(bras and bras.simulation),
@@ -569,12 +623,15 @@ def api(chemin, donnees):
                 "tache": tache, "journal": journal[-60:]}
 
     if chemin == "/api/ports":
-        return {"ports": lister_ports()}
+        ip = adresse_wifi()
+        return {"ports": lister_ports() + ([{"port": "wifi:" + ip, "nom": "Wi-Fi"}] if ip else []), "wifi": ip}
 
     if chemin == "/api/connecter":
         with verrou_connexion:
             fermer_bras()
-            port = donnees.get("port") or "simulation"
+            port = str(donnees.get("port") or "simulation").strip()
+            if port.startswith("wifi:") and not adresse_valide(port[5:]):
+                raise ErreurDobot("adresse Wi-Fi invalide : " + port[5:])
             nouveau = DobotSimule() if port == "simulation" else Dobot(port)
             try:
                 nouveau.vitesse(calib["vitesse"])
@@ -582,6 +639,8 @@ def api(chemin, donnees):
                 nouveau.fermer()                     # sinon le port reste bloqué
                 raise
             bras, recale, auto = nouveau, False, True
+        if port.startswith("wifi:"):
+            retenir_wifi(port[5:])
         noter("Connecté : " + ("simulation" if nouveau.simulation else port))
         return {"ok": True}
 
@@ -642,6 +701,32 @@ def api(chemin, donnees):
 
     if not bras:
         raise ErreurDobot("Dobot non connecté")
+
+    if chemin == "/api/wifi":                        # état du module Wi-Fi, lu par l'USB
+        if tache and not tache["fini"]:
+            raise ErreurDobot("attends la fin du mouvement en cours")
+        w = bras.wifi_etat()
+        if w["connecte"]:
+            retenir_wifi(w["ip"])
+        return w
+
+    if chemin == "/api/wifi_regler":                 # {"ssid", "mdp", "dhcp", "ip", "masque", "passerelle", "dns"}
+        if tache and not tache["fini"]:
+            raise ErreurDobot("attends la fin du mouvement en cours")
+        if getattr(bras, "sans_fil", False):
+            raise ErreurDobot("branche le câble USB pour changer de réseau : en Wi-Fi, la liaison se couperait")
+        d = donnees
+        for k in ("ip", "masque", "passerelle", "dns"):
+            if not adresse_valide(d.get(k) or "0.0.0.0"):
+                raise ErreurDobot("adresse invalide ({}) : {}".format(k, d.get(k)))
+        if not d.get("ssid"):
+            raise ErreurDobot("indique le nom du réseau Wi-Fi")
+        if len(d["ssid"].encode("utf-8")) > 32 or len(d.get("mdp", "").encode("utf-8")) > 63:
+            raise ErreurDobot("nom de réseau (32 caractères au plus) ou mot de passe (63) trop long")
+        bras.wifi_regler(d["ssid"], d.get("mdp", ""), bool(d.get("dhcp")), d.get("ip") or "0.0.0.0",
+                         d.get("masque") or "255.255.255.0", d.get("passerelle") or "0.0.0.0", d.get("dns") or "0.0.0.0")
+        noter("Module Wi-Fi configuré pour le réseau « {} »".format(d["ssid"]))
+        return bras.wifi_etat()
 
     if chemin == "/api/origine":
         def origine():
@@ -732,6 +817,8 @@ def api(chemin, donnees):
             nom = nom.upper()
         elif nom == "defausse":
             calib[nom] = [p["x"], p["y"]]
+            if lacher_en_haut():                     # bac : on lâche à cette hauteur (jamais sous la hauteur sûre)
+                calib["defausse_z"] = round(max(p["z"], calib["z_haut"]), 1)
         elif nom in ("z_prise", "z_haut"):
             calib[nom] = p["z"]
         else:
@@ -747,6 +834,10 @@ def api(chemin, donnees):
         return {"ok": True}
 
     if chemin == "/api/reglages":
+        if "defausse_bac" in donnees:
+            calib["defausse_bac"] = bool(donnees["defausse_bac"])
+        if "rotation_auto" in donnees:
+            calib["pince"] = dict(calib["pince"], rotation_auto=bool(donnees["rotation_auto"]))
         if donnees.get("outil") in ("ventouse", "pince"):
             calib["outil"] = donnees["outil"]
         if "vitesse" in donnees:
@@ -777,19 +868,21 @@ def api(chemin, donnees):
         # la pince est tournée pour que son vérin ne les touche pas
         occupees = donnees.get("occupees")
         tourner = (occupees is not None and calib.get("outil") == "pince"
-                   and calib["pince"].get("rotation_auto", False))      # désactivé : pince toujours à r
+                   and calib["pince"].get("rotation_auto", False))      # décochée dans les réglages : pince toujours à r
 
         occ = {}
         if tourner:
             for c in occupees:
                 occ[c.lower()] = position_case(c.lower())
-            for k in range(n):
-                occ["defausse%d" % k] = position_defausse(k)
+            if not lacher_en_haut():                 # posées une à une : la pince les évite
+                for k in range(n):
+                    occ["defausse%d" % k] = position_defausse(k)
         for depart, arrivee in donnees["deplacements"]:
             points = []
             for c in (depart, arrivee):
                 if c == "defausse":
-                    xy, nom = position_defausse(n), "la défausse (place {})".format(n + 1)
+                    xy = position_defausse(n)
+                    nom = "la défausse" if lacher_en_haut() else "la défausse (place {})".format(n + 1)
                     n += 1
                 elif len(c) == 2 and c[0] in FILES and c[1] in "12345678":
                     xy, nom = position_case(c), c.upper()
@@ -797,7 +890,8 @@ def api(chemin, donnees):
                     raise ErreurDobot("case invalide : " + c)
                 try:                                               # tout vérifier AVANT de bouger
                     dessus(xy[0], xy[1])
-                    verifier_atteignable(xy[0], xy[1], calib["z_prise"])
+                    z_bas = calib["defausse_z"] if c == "defausse" and lacher_en_haut() else calib["z_prise"]
+                    verifier_atteignable(xy[0], xy[1], z_bas)
                 except ErreurDobot as e:
                     raise ErreurDobot("{} : {}".format(nom, e))
                 points.append((xy, nom, c if c != "defausse" else "defausse%d" % (n - 1)))
@@ -807,12 +901,16 @@ def api(chemin, donnees):
                 occ.pop(cle_a, None)                         # la pièce part avec la pince
                 ra, gene_a = choisir_rotation(pa, list(occ.values()))
                 occ.pop(cle_b, None)
-                rb, gene_b = choisir_rotation(pb, list(occ.values()))
-                occ[cle_b] = pb
+                if cle_b.startswith("defausse") and lacher_en_haut():
+                    rb, gene_b = calib["r"], 0           # lâchée d'en haut : rien à éviter
+                else:
+                    rb, gene_b = choisir_rotation(pb, list(occ.values()))
+                    occ[cle_b] = pb
                 for nom, gene in ((nom_a, gene_a), (nom_b, gene_b)):
                     if gene:
                         noter("{} : la pince frôle {} pièce(s) voisine(s) quel que soit l'angle".format(nom, gene))
-            etapes += etapes_deplacement(points[0][0], points[1][0], points[0][1], points[1][1], ra, rb)
+            z_lacher = calib["defausse_z"] if arrivee == "defausse" and lacher_en_haut() else None
+            etapes += etapes_deplacement(points[0][0], points[1][0], points[0][1], points[1][1], ra, rb, z_lacher)
         executer(donnees.get("libelle", "Coup"), etapes)
         defausse_n = n
         return {"ok": True}

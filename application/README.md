@@ -55,9 +55,20 @@ Dans le menu du jeu : cadenas, code encadrant, puis **Réglages du bras**, en ba
 - **Position de repos** : remonte et revient devant la base, sans recalage.
 - **Calibrer le plateau** : amener la pince au centre de n'importe quelle case (avec une pièce), écrire la case (ou la toucher en « Mode test »), puis « Enregistrer cette case ». Le plateau est recalculé pour passer au plus près de toutes les cases mesurées ; l'écart de chacune est affiché, en rouge au-delà de 2 mm. Mesurer des cases éloignées (A1, H8, B8, G1…).
 - Les positions sont enregistrées dans `pi/calibration.json`, le même fichier que le jeu. Il faut ensuite le copier sur la Raspberry Pi, où cette page n'est pas disponible.
+- **Orientation de la pince** : ses doigts s'ouvrent en **diagonale des cases** (r = 20), là où les pièces voisines sont le plus loin. L'angle r est absolu, il reste le même partout sur le plateau. Il est repris de la dernière case enregistrée : garder r = 20 en calibrant. Le moteur de rotation se branche sur **GP3**, sur l'avant-bras (dernière prise, à côté du trou rond).
 - Après des essais, remettre les pièces en place avant de relancer une partie.
 
 Un seul programme à la fois peut utiliser le port USB du Dobot : fermer DobotStudio avant de lancer.
+
+## Piloter le bras en Wi-Fi
+
+Il faut le module Dobot marqué **Wireless-2** (le Wireless-1 est en Bluetooth). Il se branche sur « Communication Interface », **bras éteint**.
+
+1. Relier le bras en USB, puis dans **Réglages du bras**, carte **Module Wi-Fi** : entrer le réseau (2,4 GHz) et le mot de passe, **Enregistrer dans le module**, et attendre l'adresse. C'est à faire une seule fois par réseau.
+2. Éteindre le bras, **débrancher l'USB**, rallumer. Tant que l'USB est relié, le bras ne répond pas en Wi-Fi.
+3. L'application se connecte seule à la dernière adresse connue, gardée dans `pi/wifi.json` (à copier sur la Raspberry Pi, non versionné). Si l'adresse a changé, l'entrer dans la carte et toucher **Se connecter en Wi-Fi**.
+
+La liaison utilise le protocole Dobot en UDP, port 8899. Un message perdu est renvoyé. **Le bouton STOP passe par le Wi-Fi** : si le réseau tombe, il n'arrive pas au bras, qui finit son geste en cours puis s'arrête. Garder l'interrupteur du Dobot à portée de main.
 
 ## Installer sur la Raspberry Pi
 
@@ -81,7 +92,7 @@ Ajouter `@/home/pi/morsechess/lancer.sh` à la fin de `~/.config/lxsession/LXDE-
 | `A1`, `H1`, `A8`, `H8` | (151,5 ; 79), (148 ; −73,4), (303,9 ; 75,5), (300,4 ; −76,9) | Centres des coins, en mm, mesurés avec la pince sur le vrai plateau (17,6 cm, cases de 22 mm). |
 | `z_prise` | −8 | Hauteur où la pince attrape la pièce, mesurée sur le vrai plateau. Le bras ne descend pas plus bas pendant un coup. |
 | `z_haut` | 30 | Hauteur de passage. Elle doit dépasser `z_prise` d'au moins 36 mm (pièces de 33 mm + 3 mm), sinon le coup est refusé. Au-dessus de C1, D1, E1 et F1, le bras ne peut pas monter aussi haut : il finit de monter en s'écartant de quelques mm vers l'avant. |
-| `defausse` | (175 ; 120) | Première place de la défausse. 16 places, en rangées de 4 (`defausse_par_rangee`). |
+| `defausse` | (175 ; 120) | Centre du **bac** où tombent les pièces prises (`defausse_bac`). Le bras les lâche d'en haut, à `defausse_z` (60), en décalant un peu chaque pièce. Bac conseillé : 10 × 10 cm, bords de 4 cm au plus. En décochant l'option, les pièces sont posées une à une en rangées de 4 (16 places). |
 | `vitesse` | 40 | Vitesse du bras, en % |
 
 Les hauteurs se changent aussi sans redémarrer, avec `POST /api/reglages {"z_prise": -8, "z_haut": 30}`. Le bras ne joue pas tant qu'il n'a pas été recalé depuis sa mise en route.

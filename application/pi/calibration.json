@@ -1,19 +1,19 @@
 {
   "A1": [
-    151.5,
-    79.0
+    149.6,
+    78.1
   ],
   "H8": [
-    300.4,
-    -76.9
+    304.3,
+    -76.4
   ],
   "H1": [
-    148.0,
-    -73.4
+    149.7,
+    -76.5
   ],
   "A8": [
-    303.9,
-    75.5
+    304.2,
+    78.2
   ],
   "defausse": [
     175.0,
@@ -21,7 +21,7 @@
   ],
   "z_prise": -8.0,
   "z_haut": 30.0,
-  "r": -0.0,
+  "r": 20.0,
   "outil": "pince",
   "vitesse": 40,
   "calibres": [
@@ -32,20 +32,20 @@
     "z_prise"
   ],
   "pince": {
-    "rotation_auto": false,
-    "angle_r0": 180.0,
+    "rotation_auto": true,
+    "angle_r0": 25.0,
     "verin_debut": 12.0,
     "verin_fin": 55.0,
     "verin_demi_largeur": 13.0,
     "doigts_demi_longueur": 20.0,
     "doigts_demi_largeur": 5.0,
-    "rayon_piece": 10.0,
+    "rayon_piece": 5.0,
     "rotation_max": 125.0
   },
   "defausse_par_rangee": 4,
   "mesures": {
     "a1": [
-      151.5,
+      149.5,
       79.0
     ],
     "b1": [
@@ -55,6 +55,20 @@
     "b8": [
       303.4,
       53.7
+    ],
+    "h8": [
+      304.6,
+      -75.6
+    ],
+    "h1": [
+      149.6,
+      -78.3
+    ],
+    "a8": [
+      303.5,
+      79.6
     ]
-  }
+  },
+  "defausse_bac": true,
+  "defausse_z": 60.0
 }
